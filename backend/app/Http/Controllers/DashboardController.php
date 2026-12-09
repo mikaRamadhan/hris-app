@@ -6,6 +6,7 @@ use App\Models\Application;
 use App\Models\AttendanceLocation;
 use App\Models\AttendanceRecord;
 use App\Models\Employee;
+use App\Models\RemoteAttendanceRequest;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\Vacancy;
@@ -31,9 +32,10 @@ class DashboardController extends Controller
                 'applications' => Application::count(),
                 'applications_by_status' => Application::selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status'),
                 'employees_active' => Employee::where('is_active', true)->count(),
-                'attendance_today' => AttendanceRecord::whereDate('attendance_date', AttendanceRecord::bizToday())->whereNotNull('check_in_at')->count(),
-                'completed_today' => AttendanceRecord::whereDate('attendance_date', AttendanceRecord::bizToday())->where('attendance_status', 'completed')->count(),
+                'attendance_today' => AttendanceRecord::whereDate('attendance_date', today())->count(),
+                'completed_today' => AttendanceRecord::whereDate('attendance_date', today())->where('attendance_status', 'completed')->count(),
                 'locations' => AttendanceLocation::where('is_active', true)->count(),
+                'remote_pending' => RemoteAttendanceRequest::where('status', 'pending')->count(),
             ],
             'pelamar' => [
                 'role' => 'pelamar',
@@ -46,8 +48,9 @@ class DashboardController extends Controller
             ],
             default => [
                 'role' => 'karyawan',
-                'today' => $user->employee ? AttendanceRecord::where('employee_id', $user->employee->id)->whereDate('attendance_date', AttendanceRecord::bizToday())->first() : null,
+                'today' => $user->employee ? AttendanceRecord::where('employee_id', $user->employee->id)->whereDate('attendance_date', today())->first() : null,
                 'face_registered' => (bool) $user->employee?->faceProfile,
+                'remote_pending' => $user->employee ? RemoteAttendanceRequest::where('employee_id', $user->employee->id)->where('status', 'pending')->count() : 0,
             ],
         };
     }

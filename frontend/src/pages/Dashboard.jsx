@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Briefcase, CalendarCheck, ClipboardList, MapPin, ShieldCheck, UserCheck, Users, UserX } from 'lucide-react'
+import { Briefcase, CalendarCheck, ClipboardList, Laptop, MapPin, ShieldCheck, UserCheck, Users, UserX } from 'lucide-react'
 import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import { Empty, fmtTime, PageHead, Spinner, StatusBadge, useLoad, ROLE } from '../ui.jsx'
@@ -28,6 +28,7 @@ export default function Dashboard() {
           <div className="card"><h2>Ringkasan hasil seleksi</h2>
             <div className="row">{['submitted', 'reviewing', 'interview', 'accepted', 'rejected'].map((s) => (
               <div key={s} className="row" style={{ gap: 6 }}><StatusBadge value={s} /><b>{d.applications_by_status[s] ?? 0}</b></div>))}</div></div>
+          {d.remote_pending > 0 && <div className="alert warn">Ada {d.remote_pending} pengajuan absensi luar kantor menunggu persetujuan. <Link to="/app/hrd/luar-kantor">Tinjau sekarang</Link>.</div>}
           {d.locations === 0 && <div className="alert warn">Belum ada lokasi absensi aktif. <Link to="/app/hrd/lokasi">Tambahkan lokasi</Link> agar karyawan dapat absen.</div>}
         </div>
       )}
@@ -59,7 +60,10 @@ export default function Dashboard() {
           <div className="card"><h2>Kehadiran hari ini</h2>
             {d.today ? <div className="timeline"><div><span className="muted small">Check-in</span><b>{fmtTime(d.today.check_in_at)}</b></div><div><span className="muted small">Check-out</span><b>{fmtTime(d.today.check_out_at)}</b></div></div>
               : <p className="muted">Belum ada absensi hari ini.</p>}
-            <Link className="btn primary" style={{ marginTop: 16 }} to="/app/absen"><UserCheck size={16} /> Buka halaman absensi</Link></div>
+            <div className="row" style={{ marginTop: 16 }}>
+              <Link className="btn primary" to="/app/absen"><UserCheck size={16} /> Buka halaman absensi</Link>
+              <Link className="btn" to="/app/luar-kantor"><Laptop size={16} /> Absensi luar kantor{d.remote_pending > 0 ? ` (${d.remote_pending} menunggu)` : ''}</Link>
+            </div></div>
         </div>
       )}
     </>

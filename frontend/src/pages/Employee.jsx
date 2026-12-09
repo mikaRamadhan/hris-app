@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Camera, LogIn, LogOut, MapPin } from 'lucide-react'
 import { api, qs } from '../api.js'
 import { captureAverage, getPosition, haversine, loadFace, runBlinkChallenge, startCamera } from '../face.js'
+import { REMOTE_TYPES } from './RemoteAttendance.jsx'
 import { Empty, Field, fmtDate, fmtTime, PageHead, Pager, Spinner, StatusBadge, useLoad, useToast } from '../ui.jsx'
 
 /** Kamera + status model. Mengembalikan ref video, f (face-api) dan status siap. */
@@ -88,6 +89,7 @@ export function Attend() {
   return (
     <>
       <PageHead title="Absensi" subtitle={`Waktu server: ${fmtDate(me.server_time)} ${fmtTime(me.server_time)}`} />
+      {t?.attendance_source === 'remote' && <div className="alert ok" style={{ marginBottom: 16 }}>Hari ini absensi Anda tercatat sebagai absensi luar kantor (disetujui HRD).</div>}
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <div className="card"><CameraView videoRef={cam.videoRef} hint={hint} ready={cam.ready} error={cam.error} /></div>
         <div className="stack">
@@ -171,7 +173,7 @@ export function AttendHistory() {
       <div className="card flush"><div className="table-wrap">
         {loading ? <Spinner /> : error ? <div className="alert bad">{error}</div> : !data.data.length ? <Empty>Belum ada riwayat.</Empty> : (
           <table><thead><tr><th>Tanggal</th><th>Lokasi</th><th>Check-in</th><th>Check-out</th><th>Status</th></tr></thead>
-            <tbody>{data.data.map((r) => <tr key={r.id}><td>{fmtDate(r.attendance_date)}</td><td>{r.location?.location_name || '-'}</td><td>{fmtTime(r.check_in_at)}</td><td>{fmtTime(r.check_out_at)}</td><td><StatusBadge value={r.attendance_status} /></td></tr>)}</tbody></table>)}
+            <tbody>{data.data.map((r) => <tr key={r.id}><td>{fmtDate(r.attendance_date)}</td><td>{r.location?.location_name || (r.remote_request ? `${REMOTE_TYPES[r.remote_request.attendance_type] || 'Luar kantor'}${r.remote_request.destination ? ' - ' + r.remote_request.destination : ''}` : '-')}</td><td>{fmtTime(r.check_in_at)}</td><td>{fmtTime(r.check_out_at)}</td><td><StatusBadge value={r.attendance_status} /></td></tr>)}</tbody></table>)}
       </div>{data && <Pager meta={data} onPage={setPage} />}</div>
     </>
   )

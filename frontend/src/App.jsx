@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { Briefcase, CalendarCheck, Building2, ClipboardList, LayoutDashboard, LogOut, Menu, MapPin, ScanFace, ScrollText, Settings2, ShieldCheck, UserCircle, Users, History, FileText } from 'lucide-react'
+import { Briefcase, CalendarCheck, Building2, ClipboardList, LayoutDashboard, LogOut, Menu, MapPin, ScanFace, ScrollText, Settings2, ShieldCheck, UserCircle, Users, History, FileText, Laptop, FileCheck } from 'lucide-react'
 import { useAuth } from './auth.jsx'
 import { ROLE, Spinner } from './ui.jsx'
 import Home, { VacancyDetail } from './pages/Home.jsx'
@@ -15,13 +15,14 @@ import HrdLocations from './pages/HrdLocations.jsx'
 import HrdAttendance from './pages/HrdAttendance.jsx'
 import { AdminUsers, AdminCompany, AdminAudit } from './pages/Admin.jsx'
 import { Attend, FaceRegister, AttendHistory } from './pages/Employee.jsx'
+import { RemoteAttend, HrdRemote } from './pages/RemoteAttendance.jsx'
 
 const NAV = {
   pelamar: [['/app', 'Dashboard', LayoutDashboard, true], ['/', 'Lowongan', Briefcase], ['/app/profil', 'Profil Saya', UserCircle], ['/app/lamaran', 'Lamaran Saya', FileText]],
   hrd: [['/app', 'Dashboard', LayoutDashboard, true], ['/app/hrd/lowongan', 'Lowongan', Briefcase], ['/app/hrd/lamaran', 'Lamaran Masuk', ClipboardList], ['/app/hrd/karyawan', 'Karyawan', Users],
-    ['/app/hrd/master', 'Data Master', Building2], ['/app/hrd/lokasi', 'Lokasi Absensi', MapPin], ['/app/hrd/absensi', 'Rekap Absensi', CalendarCheck]],
+    ['/app/hrd/master', 'Data Master', Building2], ['/app/hrd/lokasi', 'Lokasi Absensi', MapPin], ['/app/hrd/luar-kantor', 'Absensi Luar Kantor', FileCheck], ['/app/hrd/absensi', 'Rekap Absensi', CalendarCheck]],
   admin: [['/app', 'Dashboard', LayoutDashboard, true], ['/app/admin/pengguna', 'Pengguna & Role', ShieldCheck], ['/app/admin/perusahaan', 'Profil Perusahaan', Settings2], ['/app/admin/audit', 'Log Aktivitas', ScrollText]],
-  karyawan: [['/app', 'Dashboard', LayoutDashboard, true], ['/app/absen', 'Absensi', CalendarCheck], ['/app/wajah', 'Registrasi Wajah', ScanFace], ['/app/riwayat', 'Riwayat Absensi', History]],
+  karyawan: [['/app', 'Dashboard', LayoutDashboard, true], ['/app/absen', 'Absensi', CalendarCheck], ['/app/luar-kantor', 'Absensi Luar Kantor', Laptop], ['/app/wajah', 'Registrasi Wajah', ScanFace], ['/app/riwayat', 'Riwayat Absensi', History]],
 }
 
 function Shell() {
@@ -87,6 +88,7 @@ export default function App() {
         <Route path="/app/hrd/karyawan" element={<HrdEmployees />} />
         <Route path="/app/hrd/master" element={<HrdMaster />} />
         <Route path="/app/hrd/lokasi" element={<HrdLocations />} />
+        <Route path="/app/hrd/luar-kantor" element={<HrdRemote />} />
         <Route path="/app/hrd/absensi" element={<HrdAttendance />} />
       </Route>
       <Route element={<Protected roles={['admin']} />}>
@@ -96,6 +98,7 @@ export default function App() {
       </Route>
       <Route element={<Protected roles={['karyawan']} />}>
         <Route path="/app/absen" element={<Attend />} />
+        <Route path="/app/luar-kantor" element={<RemoteAttend />} />
         <Route path="/app/wajah" element={<FaceRegister />} />
         <Route path="/app/riwayat" element={<AttendHistory />} />
       </Route>

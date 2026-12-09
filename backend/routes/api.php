@@ -5,18 +5,15 @@ use App\Http\Controllers\ApplicantController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeAreaController;
-use App\Http\Controllers\EmployeeLeaveController;
 use App\Http\Controllers\Hrd;
-use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicController;
+use App\Http\Controllers\RemoteAttendanceController;
 use Illuminate\Support\Facades\Route;
 
 // Publik (pengunjung)
 Route::get('public/company', [PublicController::class, 'company']);
 Route::get('public/vacancies', [PublicController::class, 'vacancies']);
 Route::get('public/vacancies/{id}', [PublicController::class, 'vacancy']);
-
-Route::get('avatars/{file}', [ProfileController::class, 'avatar']);
 
 Route::post('auth/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
 Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
@@ -25,13 +22,6 @@ Route::middleware('auth.api')->group(function () {
     Route::get('auth/me', [AuthController::class, 'me']);
     Route::post('auth/logout', [AuthController::class, 'logout']);
     Route::get('dashboard', DashboardController::class);
-
-    // Profil (HRD & karyawan): foto, jabatan, departemen
-    Route::middleware('role:hrd,karyawan')->prefix('profile')->group(function () {
-        Route::get('/', [ProfileController::class, 'show']);
-        Route::post('photo', [ProfileController::class, 'updatePhoto'])->middleware('throttle:20,1');
-        Route::delete('photo', [ProfileController::class, 'deletePhoto']);
-    });
 
     // Pelamar
     Route::middleware('role:pelamar')->prefix('applicant')->group(function () {
@@ -54,10 +44,8 @@ Route::middleware('auth.api')->group(function () {
         Route::post('applications/{id}/results', [Hrd\ApplicationController::class, 'addResult']);
         Route::post('applications/{id}/announce', [Hrd\ApplicationController::class, 'announce']);
         Route::post('applications/{id}/convert', [Hrd\ApplicationController::class, 'convert']);
-        Route::post('applications/{id}/rescan', [Hrd\ApplicationController::class, 'rescan']);
 
         Route::get('employees/export', [Hrd\EmployeeController::class, 'export']);
-        Route::get('employees/{id}/face-photo', [Hrd\EmployeeController::class, 'facePhoto']);
         Route::apiResource('employees', Hrd\EmployeeController::class);
 
         Route::get('units', [Hrd\MasterController::class, 'units']);
@@ -76,14 +64,13 @@ Route::middleware('auth.api')->group(function () {
         Route::get('attendance', [Hrd\AttendanceController::class, 'records']);
         Route::get('attendance/export', [Hrd\AttendanceController::class, 'export']);
         Route::get('attendance/attempts', [Hrd\AttendanceController::class, 'attempts']);
-        Route::get('attendance/stats', [Hrd\AttendanceController::class, 'stats']);
-        Route::post('attendance/mark', [Hrd\AttendanceController::class, 'mark']);
-        Route::get('leave', [Hrd\LeaveController::class, 'index']);
-        Route::put('leave/{employeeId}', [Hrd\LeaveController::class, 'update']);
-        Route::post('leave/requests/{id}/approve', [Hrd\LeaveController::class, 'approve']);
-        Route::post('leave/requests/{id}/reject', [Hrd\LeaveController::class, 'reject']);
-        Route::get('leave/requests/{id}/attachment', [Hrd\LeaveController::class, 'attachment']);
-        Route::get('attendance/{id}/photo/{which}', [Hrd\AttendanceController::class, 'photo']);
+
+        // Persetujuan absensi luar kantor (WFH / kunjungan klien)
+        Route::get('remote-attendance', [Hrd\RemoteAttendanceController::class, 'index']);
+        Route::get('remote-attendance/{id}', [Hrd\RemoteAttendanceController::class, 'show']);
+        Route::get('remote-attendance/{id}/documents/{docId}', [Hrd\RemoteAttendanceController::class, 'document']);
+        Route::post('remote-attendance/{id}/approve', [Hrd\RemoteAttendanceController::class, 'approve']);
+        Route::post('remote-attendance/{id}/reject', [Hrd\RemoteAttendanceController::class, 'reject']);
     });
 
     // Admin
@@ -96,24 +83,19 @@ Route::middleware('auth.api')->group(function () {
         Route::get('audit-logs', [UserController::class, 'auditLogs']);
     });
 
-    // Karyawan dan HRD (fitur absensi yang sama)
-    Route::middleware('role:karyawan,hrd')->prefix('employee')->group(function () {
+    // Karyawan
+    Route::middleware('role:karyawan')->prefix('employee')->group(function () {
         Route::get('me', [EmployeeAreaController::class, 'me']);
         Route::post('face', [EmployeeAreaController::class, 'registerFace'])->middleware('throttle:10,1');
         Route::delete('face', [EmployeeAreaController::class, 'deleteFace']);
         Route::post('attendance/{type}', [EmployeeAreaController::class, 'attend'])->middleware('throttle:20,1');
-        Route::post('attendance-submit', [EmployeeAreaController::class, 'submit'])->middleware('throttle:20,1');
-        Route::get('stats', [EmployeeAreaController::class, 'stats']);
         Route::get('attendance', [EmployeeAreaController::class, 'history']);
-        Route::get('attendance/{id}/photo/{which}', [EmployeeAreaController::class, 'attendancePhoto']);
-        Route::get('face/photo', [EmployeeAreaController::class, 'facePhoto']);
-    });
 
-    // Cuti: khusus karyawan
-    Route::middleware('role:karyawan')->prefix('employee')->group(function () {
-        Route::get('leave', [EmployeeLeaveController::class, 'index']);
-        Route::post('leave', [EmployeeLeaveController::class, 'store'])->middleware('throttle:20,1');
-        Route::post('leave/{id}/cancel', [EmployeeLeaveController::class, 'cancel']);
-        Route::get('leave/{id}/attachment', [EmployeeLeaveController::class, 'attachment']);
+        // Absensi luar kantor (WFH / kunjungan klien) - perlu dokumen & persetujuan HRD
+        Route::get('remote-attendance', [RemoteAttendanceController::class, 'index']);
+        Route::post('remote-attendance', [RemoteAttendanceController::class, 'store'])->middleware('throttle:20,1');
+        Route::get('remote-attendance/{id}', [RemoteAttendanceController::class, 'show']);
+        Route::post('remote-attendance/{id}/cancel', [RemoteAttendanceController::class, 'cancel']);
+        Route::get('remote-attendance/{id}/documents/{docId}', [RemoteAttendanceController::class, 'document']);
     });
 });

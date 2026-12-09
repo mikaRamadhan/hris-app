@@ -81,9 +81,9 @@ export const fmtDateTime = (d) => (d ? `${fmtDate(d)} ${new Date(d).toLocaleTime
 export const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB')
 
 const STATUS = {
-  submitted: ['Diajukan', 'info'], reviewing: ['Direview', 'warn'], interview: ['Wawancara', 'prim'], accepted: ['Diterima', 'ok'], rejected: ['Ditolak', 'bad'],
+  submitted: ['Diajukan', 'info'], approved: ['Disetujui', 'ok'], reviewing: ['Direview', 'warn'], interview: ['Wawancara', 'prim'], accepted: ['Diterima', 'ok'], rejected: ['Ditolak', 'bad'],
   draft: ['Draft', ''], open: ['Dibuka', 'ok'], closed: ['Ditutup', 'bad'],
-  checked_in: ['Sudah check-in', 'warn'], completed: ['Selesai', 'ok'],
+  checked_in: ['Sudah check-in', 'warn'], completed: ['Selesai', 'ok'], remote: ['Luar kantor', 'prim'], cancelled: ['Dibatalkan', ''],
   pass: ['Lulus', 'ok'], fail: ['Tidak lulus', 'bad'], pending: ['Menunggu', 'warn'],
 }
 export function StatusBadge({ value }) {
