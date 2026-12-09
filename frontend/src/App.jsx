@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { Briefcase, CalendarCheck, Building2, ClipboardList, LayoutDashboard, LogOut, Menu, MapPin, ScanFace, ScrollText, Settings2, ShieldCheck, UserCircle, Users, History, FileText, Laptop, FileCheck } from 'lucide-react'
+import { Briefcase, CalendarCheck, Building2, ClipboardList, LayoutDashboard, LogOut, Menu, MapPin, ScanFace, ScrollText, Settings2, ShieldCheck, UserCircle, Users, History, FileText, Laptop, FileCheck, X } from 'lucide-react'
 import { useAuth } from './auth.jsx'
-import { ROLE, Spinner } from './ui.jsx'
+import { BrandLogo, ROLE, Spinner } from './ui.jsx'
 import Home, { VacancyDetail } from './pages/Home.jsx'
 import { Login, Register } from './pages/Auth.jsx'
 import Dashboard from './pages/Dashboard.jsx'
@@ -25,6 +25,10 @@ const NAV = {
   karyawan: [['/app', 'Dashboard', LayoutDashboard, true], ['/app/absen', 'Absensi', CalendarCheck], ['/app/luar-kantor', 'Absensi Luar Kantor', Laptop], ['/app/wajah', 'Registrasi Wajah', ScanFace], ['/app/riwayat', 'Riwayat Absensi', History]],
 }
 
+function initials(name = '') {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || 'U'
+}
+
 function Shell() {
   const { user, logout } = useAuth()
   const [open, setOpen] = useState(false)
@@ -34,20 +38,47 @@ function Shell() {
   return (
     <div className="shell">
       <div className="topbar">
-        <button className="btn sm" onClick={() => setOpen(!open)} aria-label="Menu"><Menu size={18} /></button>
-        <b>HRIS</b>
+        <div className="row" style={{ gap: 10 }}>
+          <button className="btn sm" onClick={() => setOpen(!open)} aria-label="Menu"><Menu size={18} /></button>
+          <Link to="/" className="brand"><BrandLogo variant="icon" height={28} /></Link>
+        </div>
+        <span className="badge prim">{ROLE[user.role]}</span>
       </div>
-      <aside className={`side ${open ? 'open' : ''}`} onClick={() => setOpen(false)}>
-        <Link to="/" className="brand"><span className="logo">H</span> HRIS</Link>
-        <nav className="nav">
+      <div className={`side-backdrop ${open ? 'open' : ''}`} onClick={() => setOpen(false)} />
+      <aside className={`side ${open ? 'open' : ''}`}>
+        <div className="side-brand">
+          <div className="row between" style={{ flexWrap: 'nowrap' }}>
+            <Link to="/" className="brand" onClick={() => setOpen(false)}>
+              <BrandLogo variant="full" height={36} />
+            </Link>
+            {open && (
+              <button className="btn ghost sm" onClick={() => setOpen(false)} aria-label="Tutup menu" style={{ padding: 6 }}>
+                <X size={17} />
+              </button>
+            )}
+          </div>
+          <span className="brand-sub">PT Citra Abadi Raya</span>
+        </div>
+        <span className="nav-label">Menu {ROLE[user.role]}</span>
+        <nav className="nav" onClick={() => setOpen(false)}>
           {items.map(([to, label, Icon, end]) => (
-            <NavLink key={to} to={to} end={end ?? false} className={({ isActive }) => (isActive && !(to === '/' ) ? 'active' : '')}><Icon size={18} />{label}</NavLink>
+            <NavLink key={to} to={to} end={end ?? false} className={({ isActive }) => (isActive && !(to === '/') ? 'active' : '')}>
+              <Icon size={18} strokeWidth={1.85} />
+              <span>{label}</span>
+            </NavLink>
           ))}
         </nav>
         <div className="me">
-          <b style={{ display: 'block' }}>{user.name}</b>
-          <span className="muted small">{ROLE[user.role]} · {user.email}</span>
-          <button className="btn sm block" style={{ marginTop: 10 }} onClick={async () => { await logout(); nav('/') }}><LogOut size={15} /> Keluar</button>
+          <div className="user-chip">
+            <div className="user-avatar">{initials(user.name)}</div>
+            <div className="user-meta">
+              <b>{user.name}</b>
+              <span>{ROLE[user.role]} · {user.email}</span>
+            </div>
+          </div>
+          <button className="btn sm block" onClick={async () => { await logout(); nav('/') }}>
+            <LogOut size={15} /> Keluar
+          </button>
         </div>
       </aside>
       <main className="main" key={loc.pathname}><Outlet /></main>

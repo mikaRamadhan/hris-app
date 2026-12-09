@@ -1,12 +1,25 @@
 import { Link } from 'react-router-dom'
-import { Briefcase, CalendarCheck, ClipboardList, Laptop, MapPin, ShieldCheck, UserCheck, Users, UserX } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, Briefcase, CalendarCheck, ClipboardList, Laptop, MapPin, ScanFace, ShieldCheck, UserCheck, Users, UserX } from 'lucide-react'
 import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
 import { Empty, fmtTime, PageHead, Spinner, StatusBadge, useLoad, ROLE } from '../ui.jsx'
 
-const Stat = ({ icon: Icon, value, label, to }) => {
-  const body = <div className="stat"><div className="ico"><Icon size={20} /></div><b>{value}</b><span>{label}</span></div>
-  return <div className="card">{to ? <Link to={to} style={{ color: 'inherit' }}>{body}</Link> : body}</div>
+const Stat = ({ icon: Icon, value, label, to, tone = '' }) => {
+  const body = (
+    <div className="stat">
+      <div className="stat-top">
+        <div className={`ico ${tone}`}><Icon size={20} strokeWidth={1.85} /></div>
+        {to && <ArrowUpRight size={16} className="muted" />}
+      </div>
+      <b>{value}</b>
+      <span>{label}</span>
+    </div>
+  )
+  return (
+    <div className={`card stat-card ${to ? 'clickable' : ''}`}>
+      {to ? <Link to={to} style={{ color: 'inherit', display: 'block' }}>{body}</Link> : body}
+    </div>
+  )
 }
 
 export default function Dashboard() {
@@ -14,56 +27,183 @@ export default function Dashboard() {
   const { data: d, loading, error } = useLoad(() => api.get('/dashboard'))
   if (loading) return <Spinner />
   if (error) return <div className="alert bad">{error}</div>
+
+  const todayText = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+
   return (
     <>
-      <PageHead title={`Halo, ${user.name.split(' ')[0]}`} subtitle={`Dashboard ${ROLE[user.role]}`} />
+      <PageHead title={`Halo, ${user.name.split(' ')[0]}`} subtitle={`Dashboard ${ROLE[user.role]} · ${todayText}`}>
+        <span className="badge gold">CARION · PT Citra Abadi Raya</span>
+      </PageHead>
+
       {d.role === 'hrd' && (
         <div className="stack">
+          {d.remote_pending > 0 && (
+            <div className="alert warn">
+              <AlertTriangle size={18} style={{ flex: 'none', marginTop: 1 }} />
+              <span>Ada <b>{d.remote_pending}</b> pengajuan absensi luar kantor menunggu persetujuan. <Link to="/app/hrd/luar-kantor">Tinjau sekarang →</Link></span>
+            </div>
+          )}
+          {d.locations === 0 && (
+            <div className="alert warn">
+              <AlertTriangle size={18} style={{ flex: 'none', marginTop: 1 }} />
+              <span>Belum ada lokasi absensi aktif. <Link to="/app/hrd/lokasi">Tambahkan lokasi</Link> agar karyawan dapat melakukan absensi.</span>
+            </div>
+          )}
+
           <div className="grid g4">
             <Stat icon={Briefcase} value={d.open_vacancies} label="Lowongan aktif" to="/app/hrd/lowongan" />
-            <Stat icon={ClipboardList} value={d.applications} label="Total lamaran" to="/app/hrd/lamaran" />
+            <Stat icon={ClipboardList} value={d.applications} label="Total lamaran" to="/app/hrd/lamaran" tone="gold" />
             <Stat icon={Users} value={d.employees_active} label="Karyawan aktif" to="/app/hrd/karyawan" />
-            <Stat icon={CalendarCheck} value={`${d.attendance_today}`} label={`Absensi hari ini (${d.completed_today} selesai)`} to="/app/hrd/absensi" />
+            <Stat icon={CalendarCheck} value={`${d.attendance_today}`} label={`Absensi hari ini (${d.completed_today} selesai)`} to="/app/hrd/absensi" tone="ok" />
           </div>
-          <div className="card"><h2>Ringkasan hasil seleksi</h2>
-            <div className="row">{['submitted', 'reviewing', 'interview', 'accepted', 'rejected'].map((s) => (
-              <div key={s} className="row" style={{ gap: 6 }}><StatusBadge value={s} /><b>{d.applications_by_status[s] ?? 0}</b></div>))}</div></div>
-          {d.remote_pending > 0 && <div className="alert warn">Ada {d.remote_pending} pengajuan absensi luar kantor menunggu persetujuan. <Link to="/app/hrd/luar-kantor">Tinjau sekarang</Link>.</div>}
-          {d.locations === 0 && <div className="alert warn">Belum ada lokasi absensi aktif. <Link to="/app/hrd/lokasi">Tambahkan lokasi</Link> agar karyawan dapat absen.</div>}
+
+          <div className="card">
+            <div className="row between" style={{ marginBottom: 14 }}>
+              <div>
+                <h2 style={{ margin: 0 }}>Ringkasan Hasil Seleksi</h2>
+                <p className="muted small" style={{ marginTop: 2 }}>Distribusi status seluruh lamaran yang masuk</p>
+              </div>
+              <Link className="btn sm" to="/app/hrd/lamaran">Kelola lamaran</Link>
+            </div>
+            <div className="pipeline-grid">
+              {['submitted', 'reviewing', 'interview', 'accepted', 'rejected'].map((s) => (
+                <div key={s} className="pipeline-item">
+                  <StatusBadge value={s} />
+                  <b>{d.applications_by_status[s] ?? 0}</b>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card">
+            <h2>Akses Cepat HRD</h2>
+            <div className="row">
+              <Link className="btn primary" to="/app/hrd/lowongan"><Briefcase size={16} /> Kelola Lowongan</Link>
+              <Link className="btn" to="/app/hrd/lamaran"><ClipboardList size={16} /> Tinjau Lamaran</Link>
+              <Link className="btn" to="/app/hrd/absensi"><CalendarCheck size={16} /> Rekap Absensi</Link>
+              <Link className="btn" to="/app/hrd/karyawan"><Users size={16} /> Data Karyawan</Link>
+            </div>
+          </div>
         </div>
       )}
+
       {d.role === 'admin' && (
         <div className="stack">
+          {!d.company_configured && (
+            <div className="alert warn">
+              <AlertTriangle size={18} style={{ flex: 'none', marginTop: 1 }} />
+              <span>Profil perusahaan belum diisi. <Link to="/app/admin/perusahaan">Lengkapi sekarang →</Link></span>
+            </div>
+          )}
           <div className="grid g4">
-            {Object.entries(d.users_by_role).map(([r, n]) => <Stat key={r} icon={ShieldCheck} value={n} label={`Akun ${ROLE[r] || r}`} to="/app/admin/pengguna" />)}
-            <Stat icon={UserX} value={d.inactive_users} label="Akun nonaktif" />
-            <Stat icon={MapPin} value={d.locations} label="Lokasi absensi aktif" />
+            {Object.entries(d.users_by_role).map(([r, n]) => (
+              <Stat key={r} icon={ShieldCheck} value={n} label={`Akun ${ROLE[r] || r}`} to="/app/admin/pengguna" />
+            ))}
+            <Stat icon={UserX} value={d.inactive_users} label="Akun nonaktif" to="/app/admin/pengguna" tone="gold" />
+            <Stat icon={MapPin} value={d.locations} label="Lokasi absensi aktif" tone="ok" />
           </div>
-          {!d.company_configured && <div className="alert warn">Profil perusahaan belum diisi. <Link to="/app/admin/perusahaan">Lengkapi sekarang</Link>.</div>}
         </div>
       )}
+
       {d.role === 'pelamar' && (
         <div className="stack">
-          {!d.profile_complete && <div className="alert warn">Profil Anda belum lengkap. <Link to="/app/profil">Lengkapi profil</Link> sebelum melamar.</div>}
+          {!d.profile_complete && (
+            <div className="alert warn">
+              <AlertTriangle size={18} style={{ flex: 'none', marginTop: 1 }} />
+              <span>Profil Anda belum lengkap. <Link to="/app/profil">Lengkapi profil terlebih dahulu</Link> sebelum mengirim lamaran.</span>
+            </div>
+          )}
+
+          <div className="steps-guide">
+            <div className="step-pill">
+              <span className="step-num">1</span>
+              <div><b className="small">Lengkapi Profil</b><div className="muted small">Isi biodata & pendidikan Anda</div></div>
+            </div>
+            <div className="step-pill">
+              <span className="step-num">2</span>
+              <div><b className="small">Pilih & Lamar</b><div className="muted small">Unggah CV pada lowongan aktif</div></div>
+            </div>
+            <div className="step-pill">
+              <span className="step-num">3</span>
+              <div><b className="small">Pantau Hasil</b><div className="muted small">Cek progres seleksi secara daring</div></div>
+            </div>
+          </div>
+
           <div className="grid g2">
             <Stat icon={Briefcase} value={d.open_vacancies} label="Lowongan tersedia" to="/" />
-            <Stat icon={ClipboardList} value={d.applications.length} label="Lamaran terbaru" to="/app/lamaran" />
+            <Stat icon={ClipboardList} value={d.applications.length} label="Lamaran dikirim" to="/app/lamaran" tone="gold" />
           </div>
-          <div className="card flush"><div style={{ padding: '20px 20px 0' }}><h2>Status lamaran</h2></div>
-            {!d.applications.length ? <Empty>Anda belum mengirim lamaran. <Link to="/">Lihat lowongan</Link></Empty> : (
-              <table><tbody>{d.applications.map((a) => <tr key={a.id}><td><Link to={`/app/lamaran/${a.id}`}>{a.vacancy_title}</Link></td><td className="right"><StatusBadge value={a.status} /></td></tr>)}</tbody></table>)}</div>
+
+          <div className="card flush">
+            <div className="card-head">
+              <h2>Status Lamaran Terbaru</h2>
+              <Link className="btn sm" to="/">Cari lowongan</Link>
+            </div>
+            {!d.applications.length ? (
+              <Empty>Anda belum mengirim lamaran. <Link to="/">Lihat lowongan tersedia</Link></Empty>
+            ) : (
+              <table>
+                <tbody>
+                  {d.applications.map((a) => (
+                    <tr key={a.id}>
+                      <td><Link to={`/app/lamaran/${a.id}`} style={{ fontWeight: 600 }}>{a.vacancy_title}</Link></td>
+                      <td className="right"><StatusBadge value={a.status} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         </div>
       )}
+
       {d.role === 'karyawan' && (
         <div className="stack">
-          {!d.face_registered && <div className="alert warn">Wajah Anda belum terdaftar. <Link to="/app/wajah">Daftarkan wajah</Link> untuk dapat absen.</div>}
-          <div className="card"><h2>Kehadiran hari ini</h2>
-            {d.today ? <div className="timeline"><div><span className="muted small">Check-in</span><b>{fmtTime(d.today.check_in_at)}</b></div><div><span className="muted small">Check-out</span><b>{fmtTime(d.today.check_out_at)}</b></div></div>
-              : <p className="muted">Belum ada absensi hari ini.</p>}
-            <div className="row" style={{ marginTop: 16 }}>
-              <Link className="btn primary" to="/app/absen"><UserCheck size={16} /> Buka halaman absensi</Link>
-              <Link className="btn" to="/app/luar-kantor"><Laptop size={16} /> Absensi luar kantor{d.remote_pending > 0 ? ` (${d.remote_pending} menunggu)` : ''}</Link>
-            </div></div>
+          {!d.face_registered && (
+            <div className="alert warn">
+              <AlertTriangle size={18} style={{ flex: 'none', marginTop: 1 }} />
+              <span>Wajah Anda belum terdaftar. <Link to="/app/wajah">Daftarkan wajah sekarang →</Link> untuk mengaktifkan absensi.</span>
+            </div>
+          )}
+          <div className="card stack">
+            <div className="row between">
+              <div>
+                <h2 style={{ margin: 0 }}>Kehadiran Hari Ini</h2>
+                <p className="muted small" style={{ marginTop: 2 }}>Status check-in dan check-out harian Anda</p>
+              </div>
+              {d.today ? (
+                <StatusBadge value={d.today.check_out_at ? 'completed' : 'checked_in'} />
+              ) : (
+                <span className="badge">Belum absen</span>
+              )}
+            </div>
+
+            {d.today ? (
+              <div className="timeline">
+                <div>
+                  <span className="muted small">Waktu Check-in</span>
+                  <b>{fmtTime(d.today.check_in_at)}</b>
+                </div>
+                <div>
+                  <span className="muted small">Waktu Check-out</span>
+                  <b>{fmtTime(d.today.check_out_at)}</b>
+                </div>
+              </div>
+            ) : (
+              <div className="alert">Anda belum mencatat kehadiran hari ini.</div>
+            )}
+
+            <div className="row">
+              <Link className="btn primary" to="/app/absen"><UserCheck size={16} /> Buka Halaman Absensi</Link>
+              <Link className="btn" to="/app/luar-kantor">
+                <Laptop size={16} /> Absensi Luar Kantor{d.remote_pending > 0 ? ` (${d.remote_pending} menunggu)` : ''}
+              </Link>
+              {!d.face_registered && (
+                <Link className="btn" to="/app/wajah"><ScanFace size={16} /> Registrasi Wajah</Link>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </>

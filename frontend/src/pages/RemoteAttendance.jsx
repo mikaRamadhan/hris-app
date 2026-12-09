@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Check, MapPin, Paperclip, X } from 'lucide-react'
+import { Check, Download, MapPin, Paperclip, Search, X } from 'lucide-react'
 import { api, qs } from '../api.js'
 import { getPosition } from '../face.js'
 import { Empty, Field, fmtDate, fmtDateTime, fmtSize, Modal, PageHead, Pager, Spinner, StatusBadge, useForm, useLoad, useToast } from '../ui.jsx'
@@ -12,12 +12,22 @@ const MAX_MB = 2
 const localISO = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 
 function Docs({ docs, base, toast }) {
-  return docs.map((d) => (
-    <div key={d.id} className="row between" style={{ padding: '6px 0', borderTop: '1px solid var(--line)' }}>
-      <span><Paperclip size={14} style={{ verticalAlign: -2 }} /> {d.original_name} <span className="muted small">({fmtSize(d.size)})</span></span>
-      <button className="btn sm" onClick={() => api.download(`${base}/${d.id}`, d.original_name).catch((e) => toast(e.message, 'bad'))}>Unduh</button>
+  return (
+    <div style={{ marginTop: 8 }}>
+      {docs.map((d) => (
+        <div key={d.id} className="doc-row">
+          <span className="row" style={{ gap: 8 }}>
+            <Paperclip size={14} style={{ color: 'var(--primary)' }} />
+            <span>{d.original_name}</span>
+            <span className="muted small">({fmtSize(d.size)})</span>
+          </span>
+          <button className="btn sm" onClick={() => api.download(`${base}/${d.id}`, d.original_name).catch((e) => toast(e.message, 'bad'))}>
+            <Download size={14} /> Unduh
+          </button>
+        </div>
+      ))}
     </div>
-  ))
+  )
 }
 
 /** Karyawan: ajukan absensi luar kantor (WFH / kunjungan klien) dengan dokumen pendukung. */
@@ -73,10 +83,10 @@ export function RemoteAttend() {
 
   return (
     <>
-      <PageHead title="Absensi Luar Kantor" subtitle="Untuk WFH atau kunjungan klien. Lampirkan dokumen pendukung; kehadiran tercatat setelah disetujui HRD. Karyawan di kantor tetap absen dengan fingerprint." />
+      <PageHead title="Absensi Luar Kantor" subtitle="Untuk WFH atau kunjungan klien. Lampirkan dokumen pendukung; kehadiran tercatat setelah disetujui HRD." />
       <div className="grid g2" style={{ alignItems: 'start' }}>
         <form className="card stack" onSubmit={submit}>
-          <h2>Ajukan absensi</h2>
+          <h2 style={{ margin: 0 }}>Ajukan Absensi</h2>
           <div className="grid g2">
             <Field label="Jenis" error={err('attendance_type')}>
               <select value={v.attendance_type} onChange={f.set('attendance_type')}>{Object.entries(REMOTE_TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
@@ -93,13 +103,19 @@ export function RemoteAttend() {
           <Field label="Kegiatan / keperluan" error={err('description')} hint="Jelaskan pekerjaan yang dilakukan (min. 10 karakter)">
             <textarea value={v.description} onChange={f.set('description')} maxLength={2000} required />
           </Field>
-          <Field label="Dokumen pendukung (wajib)" error={err('documents') || err('documents.0')} hint={`Surat tugas, undangan/bukti kunjungan, screenshot pekerjaan, dll. PDF/JPG/PNG, maks ${MAX_MB} MB, sampai ${MAX_DOCS} file.`}>
+          <Field label="Dokumen pendukung (wajib)" error={err('documents') || err('documents.0')} hint={`Surat tugas, bukti kunjungan, screenshot pekerjaan, dll. PDF/JPG/PNG, maks ${MAX_MB} MB, hingga ${MAX_DOCS} file.`}>
             <input ref={fileRef} type="file" accept=".pdf,.jpg,.jpeg,.png" multiple onChange={addFiles} />
           </Field>
-          {files.map((file, i) => (
-            <div key={i} className="row between small"><span><Paperclip size={14} style={{ verticalAlign: -2 }} /> {file.name} <span className="muted">({fmtSize(file.size)})</span></span>
-              <button type="button" className="btn sm" aria-label="Hapus" onClick={() => setFiles(files.filter((_, j) => j !== i))}><X size={14} /></button></div>
-          ))}
+          {files.length > 0 && (
+            <div className="stack" style={{ gap: 6 }}>
+              {files.map((file, i) => (
+                <div key={i} className="doc-row small">
+                  <span className="row" style={{ gap: 6 }}><Paperclip size={14} /> {file.name} <span className="muted">({fmtSize(file.size)})</span></span>
+                  <button type="button" className="btn sm ghost" aria-label="Hapus" onClick={() => setFiles(files.filter((_, j) => j !== i))}><X size={14} /></button>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="row">
             <button type="button" className="btn sm" onClick={locate}><MapPin size={14} /> Sertakan lokasi saya</button>
             {pos && <span className="badge ok">Lokasi terlampir (±{Math.round(pos.accuracy)} m)</span>}
@@ -108,18 +124,29 @@ export function RemoteAttend() {
           <div><button className="btn primary" disabled={busy}><Check size={16} /> Kirim pengajuan</button> {busy && <span className="spin" />}</div>
         </form>
 
-        <div className="card flush"><div style={{ padding: '20px 20px 0' }}><h2>Pengajuan saya</h2></div>
+        <div className="card flush">
+          <div className="card-head">
+            <h2>Pengajuan Saya</h2>
+            <span className="muted small">Klik baris untuk detail</span>
+          </div>
           <div className="table-wrap">
             {list.loading ? <Spinner /> : list.error ? <div className="alert bad">{list.error}</div> : !list.data.data.length ? <Empty>Belum ada pengajuan.</Empty> : (
               <table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Jam</th><th>Status</th></tr></thead>
                 <tbody>{list.data.data.map((r) => (
                   <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => setOpen(r)}>
-                    <td>{fmtDate(r.attendance_date)}</td><td>{r.type_label}{r.destination && <div className="muted small">{r.destination}</div>}</td>
-                    <td>{r.start_time}–{r.end_time}</td><td><StatusBadge value={r.status} /></td></tr>))}</tbody></table>)}
-          </div>{list.data && <Pager meta={list.data} onPage={setPage} />}</div>
+                    <td><b>{fmtDate(r.attendance_date)}</b></td>
+                    <td>{r.type_label}{r.destination && <div className="muted small">{r.destination}</div>}</td>
+                    <td>{r.start_time}–{r.end_time}</td>
+                    <td><StatusBadge value={r.status} /></td>
+                  </tr>
+                ))}</tbody></table>
+            )}
+          </div>
+          {list.data && <Pager meta={list.data} onPage={setPage} />}
+        </div>
       </div>
       {open && (
-        <Modal title="Detail pengajuan" onClose={() => setOpen(null)}>
+        <Modal title="Detail Pengajuan" onClose={() => setOpen(null)}>
           <Detail r={open} docBase={`/employee/remote-attendance/${open.id}/documents`} toast={toast} />
           {open.status === 'pending' && <div style={{ marginTop: 16 }}><button className="btn danger" onClick={() => cancel(open.id)}>Batalkan pengajuan</button></div>}
         </Modal>
@@ -132,9 +159,11 @@ function Detail({ r, docBase, toast }) {
   return (
     <div className="stack">
       <dl className="kv">
-        {r.employee && <><dt>Karyawan</dt><dd>{r.employee.full_name} <span className="muted small">({r.employee.employee_number})</span></dd></>}
-        <dt>Jenis</dt><dd>{r.type_label}</dd><dt>Tanggal</dt><dd>{fmtDate(r.attendance_date)}, {r.start_time}–{r.end_time}</dd>
-        <dt>Tujuan</dt><dd>{r.destination || '-'}</dd><dt>Kegiatan</dt><dd className="prewrap">{r.description}</dd>
+        {r.employee && <><dt>Karyawan</dt><dd><b>{r.employee.full_name}</b> <span className="muted small">({r.employee.employee_number})</span></dd></>}
+        <dt>Jenis</dt><dd>{r.type_label}</dd>
+        <dt>Tanggal & Jam</dt><dd>{fmtDate(r.attendance_date)}, {r.start_time}–{r.end_time}</dd>
+        <dt>Tujuan</dt><dd>{r.destination || '-'}</dd>
+        <dt>Kegiatan</dt><dd className="prewrap">{r.description}</dd>
         <dt>Lokasi</dt><dd>{r.latitude != null ? <a href={`https://www.google.com/maps?q=${r.latitude},${r.longitude}`} target="_blank" rel="noreferrer">{Number(r.latitude).toFixed(5)}, {Number(r.longitude).toFixed(5)}</a> : 'Tidak dilampirkan'}{r.accuracy_meters != null && <span className="muted small"> (±{r.accuracy_meters} m)</span>}</dd>
         <dt>Diajukan</dt><dd>{fmtDateTime(r.created_at)}</dd>
         <dt>Status</dt><dd><StatusBadge value={r.status} /></dd>
@@ -172,37 +201,53 @@ export function HrdRemote() {
       <PageHead title="Persetujuan Absensi Luar Kantor" subtitle="Periksa dokumen pendukung WFH / kunjungan klien sebelum menyetujui." />
       <div className="tabs">
         {[['pending', 'Menunggu'], ['approved', 'Disetujui'], ['rejected', 'Ditolak'], ['cancelled', 'Dibatalkan'], ['', 'Semua']].map(([k, l]) => (
-          <button key={k} className={f.status === k ? 'on' : ''} onClick={() => setF({ ...f, status: k, page: 1 })}>{l}</button>))}
+          <button key={k} className={f.status === k ? 'on' : ''} onClick={() => setF({ ...f, status: k, page: 1 })}>{l}</button>
+        ))}
       </div>
-      <div className="card row" style={{ marginBottom: 16 }}>
-        <input style={{ width: 220 }} placeholder="Cari nama / no. karyawan" value={f.q} onChange={set('q')} />
-        <select style={{ width: 190 }} value={f.attendance_type} onChange={set('attendance_type')}><option value="">Semua jenis</option>{Object.entries(REMOTE_TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        <label className="small muted">Dari <input type="date" value={f.from} onChange={set('from')} /></label>
-        <label className="small muted">Sampai <input type="date" value={f.to} onChange={set('to')} /></label>
+      <div className="card filter-bar">
+        <div className="input-icon">
+          <Search size={16} />
+          <input placeholder="Cari nama / no. karyawan…" value={f.q} onChange={set('q')} />
+        </div>
+        <select style={{ width: 190 }} value={f.attendance_type} onChange={set('attendance_type')}>
+          <option value="">Semua jenis</option>
+          {Object.entries(REMOTE_TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+        <label className="date-pill">Dari <input type="date" value={f.from} onChange={set('from')} /></label>
+        <label className="date-pill">Sampai <input type="date" value={f.to} onChange={set('to')} /></label>
       </div>
       <div className="card flush"><div className="table-wrap">
         {list.loading ? <Spinner /> : list.error ? <div className="alert bad">{list.error}</div> : !list.data.data.length ? <Empty>Tidak ada pengajuan.</Empty> : (
           <table><thead><tr><th>Tanggal</th><th>Karyawan</th><th>Jenis</th><th>Jam</th><th>Dokumen</th><th>Status</th><th /></tr></thead>
             <tbody>{list.data.data.map((r) => (
-              <tr key={r.id}><td>{fmtDate(r.attendance_date)}</td>
+              <tr key={r.id}>
+                <td>{fmtDate(r.attendance_date)}</td>
                 <td><b>{r.employee?.full_name}</b><div className="muted small">{r.employee?.employee_number}</div></td>
                 <td>{r.type_label}{r.destination && <div className="muted small">{r.destination}</div>}</td>
-                <td>{r.start_time}–{r.end_time}</td><td>{r.documents.length} file</td><td><StatusBadge value={r.status} /></td>
-                <td className="right"><button className="btn sm" onClick={() => setOpen(r)}>{r.status === 'pending' ? 'Tinjau' : 'Detail'}</button></td></tr>))}</tbody></table>)}
+                <td>{r.start_time}–{r.end_time}</td>
+                <td><span className="badge">{r.documents.length} file</span></td>
+                <td><StatusBadge value={r.status} /></td>
+                <td className="right"><button className="btn sm" onClick={() => setOpen(r)}>{r.status === 'pending' ? 'Tinjau' : 'Detail'}</button></td>
+              </tr>
+            ))}</tbody></table>
+        )}
       </div>{list.data && <Pager meta={list.data} onPage={(p) => setF({ ...f, page: p })} />}</div>
 
       {open && (
-        <Modal title="Tinjau pengajuan" onClose={close} wide>
+        <Modal title="Tinjau Pengajuan" onClose={close} wide>
           <Detail r={open} docBase={`/hrd/remote-attendance/${open.id}/documents`} toast={toast} />
           {open.status === 'pending' && (
-            <div className="stack" style={{ marginTop: 16 }}>
-              <Field label="Catatan (wajib bila menolak)"><textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} /></Field>
+            <div className="stack" style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
+              <Field label="Catatan (wajib bila menolak)">
+                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} />
+              </Field>
               <div className="row">
                 <button className="btn primary" disabled={busy} onClick={() => act('approve')}><Check size={16} /> Setujui</button>
                 <button className="btn danger" disabled={busy} onClick={() => act('reject')}><X size={16} /> Tolak</button>
                 {busy && <span className="spin" />}
               </div>
-            </div>)}
+            </div>
+          )}
         </Modal>
       )}
     </>

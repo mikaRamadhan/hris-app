@@ -1,18 +1,56 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowLeft, Eye, EyeOff, LogIn, UserPlus } from 'lucide-react'
 import { useAuth } from '../auth.jsx'
-import { Field, useForm, useToast } from '../ui.jsx'
+import { BrandLogo, Field, useForm, useToast } from '../ui.jsx'
 
 function Wrap({ title, subtitle, children }) {
   return (
     <div className="auth-wrap">
       <div className="auth-card stack">
-        <Link to="/" className="brand" style={{ justifyContent: 'center' }}><span className="logo">H</span> HRIS</Link>
-        <div className="card stack">
-          <div><h1>{title}</h1><p className="muted" style={{ marginTop: 4 }}>{subtitle}</p></div>
+        <div className="auth-brand-box">
+          <Link to="/" aria-label="Beranda CARION">
+            <BrandLogo variant="full" height={50} />
+          </Link>
+          <span className="muted small">PT Citra Abadi Raya</span>
+        </div>
+        <div className="card stack" style={{ padding: '26px 26px 24px' }}>
+          <div>
+            <h1 style={{ fontSize: '1.45rem' }}>{title}</h1>
+            <p className="muted small" style={{ marginTop: 4 }}>{subtitle}</p>
+          </div>
           {children}
         </div>
+        <div style={{ textAlign: 'center' }}>
+          <Link to="/" className="small muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <ArrowLeft size={14} /> Kembali ke portal lowongan
+          </Link>
+        </div>
       </div>
+    </div>
+  )
+}
+
+function PasswordInput({ value, onChange, required, minLength, placeholder }) {
+  const [show, setShow] = useState(false)
+  return (
+    <div className="pw-wrap">
+      <input
+        type={show ? 'text' : 'password'}
+        required={required}
+        minLength={minLength}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+      />
+      <button
+        type="button"
+        className="pw-toggle"
+        onClick={() => setShow((s) => !s)}
+        aria-label={show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+      >
+        {show ? <EyeOff size={16} /> : <Eye size={16} />}
+      </button>
     </div>
   )
 }
@@ -30,13 +68,21 @@ export function Login() {
     catch (err) { f.setErrors(err.errors || {}); toast(err.message, 'bad') } finally { setBusy(false) }
   }
   return (
-    <Wrap title="Masuk" subtitle="Gunakan akun pelamar, karyawan, HRD, atau admin.">
+    <Wrap title="Masuk ke CARION" subtitle="Gunakan akun pelamar, karyawan, HRD, atau admin Anda.">
       <form className="stack" onSubmit={submit}>
-        <Field label="Email" error={f.errors.email?.[0]}><input type="email" required autoFocus value={f.values.email} onChange={f.set('email')} /></Field>
-        <Field label="Kata sandi"><input type="password" required value={f.values.password} onChange={f.set('password')} /></Field>
-        <button className="btn primary block" disabled={busy}>{busy ? 'Memproses…' : 'Masuk'}</button>
+        <Field label="Email" error={f.errors.email?.[0]}>
+          <input type="email" required autoFocus value={f.values.email} onChange={f.set('email')} placeholder="nama@email.com" />
+        </Field>
+        <Field label="Kata sandi">
+          <PasswordInput required value={f.values.password} onChange={f.set('password')} placeholder="Masukkan kata sandi" />
+        </Field>
+        <button className="btn primary block lg" disabled={busy}>
+          <LogIn size={16} /> {busy ? 'Memproses…' : 'Masuk'}
+        </button>
       </form>
-      <p className="small muted">Belum punya akun pelamar? <Link to="/register">Daftar di sini</Link></p>
+      <div style={{ paddingTop: 12, borderTop: '1px solid var(--line)', textAlign: 'center' }}>
+        <p className="small muted">Belum punya akun pelamar? <Link to="/register" style={{ fontWeight: 700 }}>Daftar di sini</Link></p>
+      </div>
     </Wrap>
   )
 }
@@ -54,15 +100,27 @@ export function Register() {
   }
   const E = (k) => f.errors[k]?.[0]
   return (
-    <Wrap title="Daftar Pelamar" subtitle="Buat akun untuk melamar lowongan dan memantau hasil seleksi.">
+    <Wrap title="Daftar Akun Pelamar" subtitle="Buat akun untuk melamar lowongan dan memantau hasil seleksi.">
       <form className="stack" onSubmit={submit}>
-        <Field label="Nama lengkap" error={E('name')}><input required value={f.values.name} onChange={f.set('name')} /></Field>
-        <Field label="Email" error={E('email')}><input type="email" required value={f.values.email} onChange={f.set('email')} /></Field>
-        <Field label="Kata sandi" error={E('password')} hint="Minimal 8 karakter"><input type="password" required minLength={8} value={f.values.password} onChange={f.set('password')} /></Field>
-        <Field label="Ulangi kata sandi"><input type="password" required value={f.values.password_confirmation} onChange={f.set('password_confirmation')} /></Field>
-        <button className="btn primary block" disabled={busy}>{busy ? 'Memproses…' : 'Buat akun'}</button>
+        <Field label="Nama lengkap" error={E('name')}>
+          <input required value={f.values.name} onChange={f.set('name')} placeholder="Sesuai identitas resmi" />
+        </Field>
+        <Field label="Email" error={E('email')}>
+          <input type="email" required value={f.values.email} onChange={f.set('email')} placeholder="nama@email.com" />
+        </Field>
+        <Field label="Kata sandi" error={E('password')} hint="Minimal 8 karakter">
+          <PasswordInput required minLength={8} value={f.values.password} onChange={f.set('password')} placeholder="Minimal 8 karakter" />
+        </Field>
+        <Field label="Ulangi kata sandi">
+          <PasswordInput required value={f.values.password_confirmation} onChange={f.set('password_confirmation')} placeholder="Ketik ulang kata sandi" />
+        </Field>
+        <button className="btn primary block lg" disabled={busy}>
+          <UserPlus size={16} /> {busy ? 'Memproses…' : 'Buat akun'}
+        </button>
       </form>
-      <p className="small muted">Sudah punya akun? <Link to="/login">Masuk</Link></p>
+      <div style={{ paddingTop: 12, borderTop: '1px solid var(--line)', textAlign: 'center' }}>
+        <p className="small muted">Sudah punya akun? <Link to="/login" style={{ fontWeight: 700 }}>Masuk</Link></p>
+      </div>
     </Wrap>
   )
 }

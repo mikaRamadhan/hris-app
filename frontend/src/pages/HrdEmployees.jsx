@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download, Plus } from 'lucide-react'
+import { Download, Plus, Search } from 'lucide-react'
 import { api, qs } from '../api.js'
 import { ActiveBadge, Empty, Field, fmtDate, Modal, PageHead, Pager, Spinner, useForm, useLoad, useToast } from '../ui.jsx'
 
@@ -19,7 +19,7 @@ function EmployeeForm({ item, units, statuses, onClose, onDone }) {
     catch (err) { f.setErrors(err.errors || {}); toast(err.message, 'bad') } finally { setBusy(false) }
   }
   return (
-    <Modal wide title={item ? 'Ubah karyawan' : 'Karyawan baru'} onClose={onClose}>
+    <Modal wide title={item ? 'Ubah Karyawan' : 'Karyawan Baru'} onClose={onClose}>
       <form className="stack" onSubmit={submit}>
         <div className="grid g2">
           <Field label="No. karyawan" error={E('employee_number')}><input required value={v.employee_number} onChange={f.set('employee_number')} placeholder="EMP-2026-0001" /></Field>
@@ -57,23 +57,46 @@ export default function HrdEmployees() {
   const exp = () => api.download('/hrd/employees/export' + qs({ ...filter, page: '' }), 'data-karyawan.csv').catch((e) => toast(e.message, 'bad'))
   return (
     <>
-      <PageHead title="Karyawan" subtitle="Kelola data inti karyawan.">
-        <button className="btn" onClick={exp}><Download size={16} /> Ekspor CSV</button><button className="btn primary" onClick={() => setEdit({})}><Plus size={16} /> Karyawan baru</button>
+      <PageHead title="Karyawan" subtitle="Kelola data inti karyawan PT Citra Abadi Raya.">
+        <button className="btn" onClick={exp}><Download size={16} /> Ekspor CSV</button>
+        <button className="btn primary" onClick={() => setEdit({})}><Plus size={16} /> Karyawan baru</button>
       </PageHead>
-      <div className="card row" style={{ marginBottom: 16 }}>
-        <input style={{ flex: 1, minWidth: 180 }} placeholder="Cari nama, nomor, atau email…" value={filter.q} onChange={set('q')} />
-        <select style={{ width: 200 }} value={filter.department_id} onChange={set('department_id')}><option value="">Semua departemen</option>{(units.data || []).filter((u) => u.type === 'department').map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
-        <select style={{ width: 150 }} value={filter.is_active} onChange={set('is_active')}><option value="">Semua</option><option value="1">Aktif</option><option value="0">Nonaktif</option></select>
+      <div className="card filter-bar">
+        <div className="input-icon">
+          <Search size={16} />
+          <input placeholder="Cari nama, nomor, atau email…" value={filter.q} onChange={set('q')} />
+        </div>
+        <select style={{ width: 200 }} value={filter.department_id} onChange={set('department_id')}>
+          <option value="">Semua departemen</option>
+          {(units.data || []).filter((u) => u.type === 'department').map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+        </select>
+        <select style={{ width: 150 }} value={filter.is_active} onChange={set('is_active')}>
+          <option value="">Semua status</option><option value="1">Aktif</option><option value="0">Nonaktif</option>
+        </select>
       </div>
       <div className="card flush">
         <div className="table-wrap">
           {loading ? <Spinner /> : error ? <div className="alert bad">{error}</div> : !data.data.length ? <Empty>Tidak ada data karyawan.</Empty> : (
-            <table><thead><tr><th>Karyawan</th><th>Departemen / Jabatan</th><th>Status</th><th>Masuk</th><th /></tr></thead>
-              <tbody>{data.data.map((x) => <tr key={x.id}>
-                <td><b>{x.full_name}</b><div className="muted small">{x.employee_number} · {x.email}</div></td>
-                <td>{x.department?.name || '-'}<div className="muted small">{x.position?.name || '-'}</div></td>
-                <td><ActiveBadge on={x.is_active} /> <span className="badge">{x.status?.name || '-'}</span></td><td className="small">{fmtDate(x.join_date)}</td>
-                <td className="right"><div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn sm" onClick={() => setEdit(x)}>Ubah</button>{x.is_active && <button className="btn sm danger" onClick={() => deactivate(x)}>Nonaktifkan</button>}</div></td></tr>)}</tbody></table>)}
+            <table>
+              <thead><tr><th>Karyawan</th><th>Departemen / Jabatan</th><th>Status</th><th>Masuk</th><th /></tr></thead>
+              <tbody>
+                {data.data.map((x) => (
+                  <tr key={x.id}>
+                    <td><b>{x.full_name}</b><div className="muted small">{x.employee_number} · {x.email}</div></td>
+                    <td>{x.department?.name || '-'}<div className="muted small">{x.position?.name || '-'}</div></td>
+                    <td><div className="row" style={{ gap: 6 }}><ActiveBadge on={x.is_active} /> <span className="badge">{x.status?.name || '-'}</span></div></td>
+                    <td className="small">{fmtDate(x.join_date)}</td>
+                    <td className="right">
+                      <div className="row" style={{ justifyContent: 'flex-end' }}>
+                        <button className="btn sm" onClick={() => setEdit(x)}>Ubah</button>
+                        {x.is_active && <button className="btn sm danger" onClick={() => deactivate(x)}>Nonaktifkan</button>}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
         {data && <Pager meta={data} onPage={(p) => setFilter({ ...filter, page: p })} />}
       </div>

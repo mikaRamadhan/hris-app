@@ -18,7 +18,7 @@ function VacancyForm({ item, units, onDone, onClose }) {
     catch (err) { f.setErrors(err.errors || {}); toast(err.message, 'bad') } finally { setBusy(false) }
   }
   return (
-    <Modal wide title={item ? 'Ubah lowongan' : 'Lowongan baru'} onClose={onClose}>
+    <Modal wide title={item ? 'Ubah Lowongan' : 'Lowongan Baru'} onClose={onClose}>
       <form className="stack" onSubmit={submit}>
         <Field label="Judul" error={E('title')}><input required value={v.title} onChange={f.set('title')} /></Field>
         <div className="grid g2">
@@ -48,15 +48,32 @@ export default function HrdVacancies() {
   }
   return (
     <>
-      <PageHead title="Lowongan" subtitle="Buat, ubah, buka, dan tutup lowongan."><button className="btn primary" onClick={() => setEdit({})}><Plus size={16} /> Lowongan baru</button></PageHead>
+      <PageHead title="Lowongan" subtitle="Buat, ubah, buka, dan tutup lowongan PT Citra Abadi Raya.">
+        <button className="btn primary" onClick={() => setEdit({})}><Plus size={16} /> Lowongan baru</button>
+      </PageHead>
       <div className="card flush table-wrap">
         {loading ? <Spinner /> : error ? <div className="alert bad">{error}</div> : !data.length ? <Empty>Belum ada lowongan.</Empty> : (
-          <table><thead><tr><th>Judul</th><th>Periode</th><th>Kuota</th><th>Lamaran</th><th>Status</th><th /></tr></thead>
-            <tbody>{data.map((v) => <tr key={v.id}>
-              <td><b>{v.title}</b><div className="muted small">{v.unit?.name || '-'}{v.location ? ` · ${v.location}` : ''}</div></td>
-              <td className="small">{fmtDate(v.open_at)} – {fmtDate(v.close_at)}</td>
-              <td>{v.accepted_count}/{v.quota}</td><td>{v.applications_count}</td><td><StatusBadge value={v.status} /></td>
-              <td className="right"><div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn sm" onClick={() => setEdit(v)}>Ubah</button><button className="btn sm danger" onClick={() => remove(v)}>Tutup</button></div></td></tr>)}</tbody></table>)}
+          <table>
+            <thead><tr><th>Judul</th><th>Periode</th><th>Kuota</th><th>Lamaran</th><th>Status</th><th /></tr></thead>
+            <tbody>
+              {data.map((v) => (
+                <tr key={v.id}>
+                  <td><b>{v.title}</b><div className="muted small">{v.unit?.name || '-'}{v.location ? ` · ${v.location}` : ''}</div></td>
+                  <td className="small">{fmtDate(v.open_at)} – {fmtDate(v.close_at)}</td>
+                  <td>{v.accepted_count}/{v.quota}</td>
+                  <td><span className="badge">{v.applications_count}</span></td>
+                  <td><StatusBadge value={v.status} /></td>
+                  <td className="right">
+                    <div className="row" style={{ justifyContent: 'flex-end' }}>
+                      <button className="btn sm" onClick={() => setEdit(v)}>Ubah</button>
+                      <button className="btn sm danger" onClick={() => remove(v)}>Tutup</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
       {edit && <VacancyForm item={edit.id ? edit : null} units={units.data || []} onClose={() => setEdit(null)} onDone={() => { setEdit(null); reload() }} />}
     </>

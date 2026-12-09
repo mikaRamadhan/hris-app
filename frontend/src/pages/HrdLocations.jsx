@@ -17,7 +17,7 @@ function LocationForm({ item, onClose, onDone }) {
     catch (err) { f.setErrors(err.errors || {}); toast(err.message, 'bad') }
   }
   return (
-    <Modal title={item ? 'Ubah lokasi' : 'Lokasi absensi baru'} onClose={onClose}>
+    <Modal title={item ? 'Ubah Lokasi' : 'Lokasi Absensi Baru'} onClose={onClose}>
       <form className="stack" onSubmit={submit}>
         <Field label="Nama lokasi" error={E('location_name')}><input required value={v.location_name} onChange={f.set('location_name')} placeholder="Kantor Pusat / Cabang Bandung" /></Field>
         <Field label="Alamat" error={E('address')}><textarea value={v.address} onChange={f.set('address')} /></Field>
@@ -44,12 +44,31 @@ export default function HrdLocations() {
   }
   return (
     <>
-      <PageHead title="Lokasi Absensi" subtitle="Titik kantor/cabang beserta radius geofence."><button className="btn primary" onClick={() => setEdit({})}><Plus size={16} /> Lokasi baru</button></PageHead>
+      <PageHead title="Lokasi Absensi" subtitle="Titik kantor/cabang beserta radius geofence.">
+        <button className="btn primary" onClick={() => setEdit({})}><Plus size={16} /> Lokasi baru</button>
+      </PageHead>
       <div className="card flush table-wrap">
-        {loading ? <Spinner /> : error ? <div className="alert bad">{error}</div> : !data.length ? <Empty>Belum ada lokasi.</Empty> : (
-          <table><thead><tr><th>Lokasi</th><th>Koordinat</th><th>Radius</th><th>Status</th><th /></tr></thead>
-            <tbody>{data.map((l) => <tr key={l.id}><td><b>{l.location_name}</b><div className="muted small">{l.address || '-'}</div></td><td className="small">{l.latitude}, {l.longitude}</td><td>{l.radius_meters} m</td><td><ActiveBadge on={l.is_active} /></td>
-              <td className="right"><div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn sm" onClick={() => setEdit(l)}>Ubah</button><button className="btn sm danger" onClick={() => del(l)}>Hapus</button></div></td></tr>)}</tbody></table>)}
+        {loading ? <Spinner /> : error ? <div className="alert bad">{error}</div> : !data.length ? <Empty>Belum ada lokasi absensi.</Empty> : (
+          <table>
+            <thead><tr><th>Lokasi</th><th>Koordinat</th><th>Radius</th><th>Status</th><th /></tr></thead>
+            <tbody>
+              {data.map((l) => (
+                <tr key={l.id}>
+                  <td><b>{l.location_name}</b><div className="muted small">{l.address || '-'}</div></td>
+                  <td className="small">{l.latitude}, {l.longitude}</td>
+                  <td><span className="badge">{l.radius_meters} m</span></td>
+                  <td><ActiveBadge on={l.is_active} /></td>
+                  <td className="right">
+                    <div className="row" style={{ justifyContent: 'flex-end' }}>
+                      <button className="btn sm" onClick={() => setEdit(l)}>Ubah</button>
+                      <button className="btn sm danger" onClick={() => del(l)}>Hapus</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
       <p className="muted small" style={{ marginTop: 12 }}>Absensi valid bila jarak perangkat ke lokasi aktif terdekat tidak melebihi radius. Geofence bukan bukti lokasi yang sempurna; GPS dapat dimanipulasi.</p>
       {edit && <LocationForm item={edit.id ? edit : null} onClose={() => setEdit(null)} onDone={() => { setEdit(null); reload() }} />}
