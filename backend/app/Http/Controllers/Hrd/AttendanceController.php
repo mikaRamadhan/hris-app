@@ -9,6 +9,7 @@ use App\Models\AttendanceRecord;
 use App\Models\AuditLog;
 use App\Models\RemoteAttendanceRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AttendanceController extends Controller
 {
@@ -76,7 +77,68 @@ class AttendanceController extends Controller
 
     public function records(Request $r)
     {
-        return $this->recordQuery($r)->paginate(20);
+        return $this->recordQuery($r)->paginate(20)->through(function (AttendanceRecord $a) {
+            $reason = $this->deleteBlock($a);
+            $a->setAttribute('can_delete', $reason === null);
+            $a->setAttribute('delete_block_reason', $reason);
+
+            return $a;
+        });
+    }
+
+    /**
+     * Alasan absensi tidak boleh dihapus, atau null bila boleh.
+     * Boleh dihapus selama tanggal absensi belum terlewat ("hari ini" = yang paling awal antara tanggal server dan tanggal zona waktu perusahaan,
+     * agar tidak meleset di sekitar tengah malam bila zona waktu server berbeda).
+     */
+    private function deleteBlock(AttendanceRecord $a): ?string
+    {
+        $days = (int) config('hris.attendance_delete_max_days', 0);
+        $today = min(now()->toDateString(), now(config('hris.timezone', 'Asia/Jakarta'))->toDateString());
+        $limit = \Carbon\Carbon::parse($today)->subDays($days)->toDateString();
+        if ($a->attendance_date->toDateString() < $limit) {
+            return $days > 0
+                ? "Batas penghapusan terlewat: absensi hanya dapat dihapus maksimal $days hari setelah tanggalnya."
+                : 'Batas penghapusan terlewat: absensi hanya dapat dihapus pada hari yang sama dengan tanggal absensinya.';
+        }
+
+        return null;
+    }
+
+    /**
+     * Menghapus catatan absensi (koreksi, mis. salah check-in) agar karyawan dapat absen ulang. Dibatasi sesuai deleteBlock().
+     * Bila catatan berasal dari pengajuan luar kantor yang disetujui, pengajuannya dikembalikan ke status Menunggu.
+     */
+    public function destroy(Request $r, int $id)
+    {
+        $data = $r->validate(['reason' => 'required|string|min:5|max:300'], ['reason.required' => 'Alasan penghapusan wajib diisi.', 'reason.min' => 'Alasan minimal 5 karakter.']);
+        $a = AttendanceRecord::with('employee:id,full_name,employee_number')->findOrFail($id);
+        if ($reason = $this->deleteBlock($a)) {
+            return response()->json(['message' => $reason], 422);
+        }
+
+        $reverted = DB::transaction(function () use ($r, $a, $data) {
+            $revertedId = null;
+            if ($a->attendance_source === 'remote' && $a->remote_attendance_request_id) {
+                $req = RemoteAttendanceRequest::lockForUpdate()->find($a->remote_attendance_request_id);
+                if ($req && $req->status === 'approved') {
+                    $req->update(['status' => 'pending', 'reviewed_by' => null, 'reviewed_at' => null, 'review_notes' => null]);
+                    $revertedId = $req->id;
+                }
+            }
+            AuditLog::record($r->user(), 'attendance.delete', $a, [
+                'employee' => $a->employee?->full_name, 'employee_number' => $a->employee?->employee_number, 'date' => $a->attendance_date->toDateString(),
+                'check_in' => $a->check_in_at?->toDateTimeString(), 'check_out' => $a->check_out_at?->toDateTimeString(), 'status' => $a->attendance_status,
+                'source' => $a->attendance_source, 'reverted_remote_request' => $revertedId, 'reason' => $data['reason'],
+            ]);
+            $a->delete();
+
+            return $revertedId;
+        });
+
+        return ['message' => $reverted
+            ? 'Absensi dihapus. Pengajuan luar kantor terkait dikembalikan ke status Menunggu persetujuan HRD.'
+            : 'Absensi dihapus. Karyawan dapat melakukan absensi ulang untuk hari tersebut.'];
     }
 
     public function attempts(Request $r)

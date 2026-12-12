@@ -7,6 +7,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EmployeeAreaController;
 use App\Http\Controllers\Hrd;
 use App\Http\Controllers\PublicController;
+use App\Http\Controllers\EmployeeNotificationController;
 use App\Http\Controllers\RemoteAttendanceController;
 use Illuminate\Support\Facades\Route;
 
@@ -64,6 +65,7 @@ Route::middleware('auth.api')->group(function () {
         Route::get('attendance', [Hrd\AttendanceController::class, 'records']);
         Route::get('attendance/export', [Hrd\AttendanceController::class, 'export']);
         Route::get('attendance/attempts', [Hrd\AttendanceController::class, 'attempts']);
+        Route::delete('attendance/{id}', [Hrd\AttendanceController::class, 'destroy']);
 
         // Persetujuan absensi luar kantor (WFH / kunjungan klien)
         Route::get('remote-attendance', [Hrd\RemoteAttendanceController::class, 'index']);
@@ -71,6 +73,19 @@ Route::middleware('auth.api')->group(function () {
         Route::get('remote-attendance/{id}/documents/{docId}', [Hrd\RemoteAttendanceController::class, 'document']);
         Route::post('remote-attendance/{id}/approve', [Hrd\RemoteAttendanceController::class, 'approve']);
         Route::post('remote-attendance/{id}/reject', [Hrd\RemoteAttendanceController::class, 'reject']);
+        Route::delete('remote-attendance/{id}', [Hrd\RemoteAttendanceController::class, 'destroy']);
+    });
+
+    // Surat Keterangan Tugas Luar Kantor: diterbitkan HRD, atau Admin atas arahan HRD
+    Route::middleware('role:hrd,admin')->prefix('assignment-letters')->group(function () {
+        Route::get('employees', [Hrd\AssignmentLetterController::class, 'employees']);
+        Route::get('/', [Hrd\AssignmentLetterController::class, 'index']);
+        Route::post('/', [Hrd\AssignmentLetterController::class, 'store']);
+        Route::get('{id}', [Hrd\AssignmentLetterController::class, 'show']);
+        Route::post('{id}', [Hrd\AssignmentLetterController::class, 'update']); // multipart: gunakan POST
+        Route::post('{id}/cancel', [Hrd\AssignmentLetterController::class, 'cancel']);
+        Route::delete('{id}', [Hrd\AssignmentLetterController::class, 'destroy']);
+        Route::get('{id}/file', [Hrd\AssignmentLetterController::class, 'file']);
     });
 
     // Admin
@@ -92,10 +107,18 @@ Route::middleware('auth.api')->group(function () {
         Route::get('attendance', [EmployeeAreaController::class, 'history']);
 
         // Absensi luar kantor (WFH / kunjungan klien) - perlu dokumen & persetujuan HRD
+        Route::get('notifications', [EmployeeNotificationController::class, 'index']);
+        Route::get('notifications/unread-count', [EmployeeNotificationController::class, 'unreadCount']);
+        Route::post('notifications/read-all', [EmployeeNotificationController::class, 'readAll']);
+        Route::post('notifications/{id}/read', [EmployeeNotificationController::class, 'read']);
+        Route::get('server-time', [RemoteAttendanceController::class, 'serverTime']);
+        Route::get('assignment-letters', [RemoteAttendanceController::class, 'letters']);
+        Route::get('assignment-letters/{id}/file', [RemoteAttendanceController::class, 'letterFile']);
         Route::get('remote-attendance', [RemoteAttendanceController::class, 'index']);
         Route::post('remote-attendance', [RemoteAttendanceController::class, 'store'])->middleware('throttle:20,1');
         Route::get('remote-attendance/{id}', [RemoteAttendanceController::class, 'show']);
         Route::post('remote-attendance/{id}/cancel', [RemoteAttendanceController::class, 'cancel']);
+        Route::delete('remote-attendance/{id}', [RemoteAttendanceController::class, 'destroy']);
         Route::get('remote-attendance/{id}/documents/{docId}', [RemoteAttendanceController::class, 'document']);
     });
 });
