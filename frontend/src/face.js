@@ -46,14 +46,26 @@ export async function runBlinkChallenge(f, video, onHint, seconds = 12) {
   return { passed: false, descriptor: best?.descriptor || null }
 }
 
-/** Rata-rata beberapa descriptor frame mata terbuka untuk registrasi wajah. */
+/** Rata-rata beberapa frame wajah untuk registrasi langsung tanpa tantangan kedipan mata. */
 export async function captureAverage(f, video, onHint, n = 3) {
   const list = []
   const end = Date.now() + 15000
   while (list.length < n && Date.now() < end) {
-    onHint(`Menangkap wajah (${list.length + 1}/${n})… tetap hadap kamera`)
     const d = await detect(f, video)
-    if (d.status === 'ok' && d.score >= 0.7 && d.ear > 0.25) { list.push(d.descriptor); await sleep(450) } else await sleep(150)
+    if (d.status === 'none') {
+      onHint('Wajah tidak terdeteksi. Posisikan wajah di dalam lingkaran.')
+      await sleep(150)
+    } else if (d.status === 'multi') {
+      onHint('Terdeteksi lebih dari satu wajah. Pastikan hanya Anda di kamera.')
+      await sleep(150)
+    } else if (d.score >= 0.65) {
+      list.push(d.descriptor)
+      onHint(`Mengambil foto wajah (${list.length}/${n})… tetap hadap kamera`)
+      await sleep(250)
+    } else {
+      onHint('Posisikan wajah lebih jelas dengan pencahayaan cukup…')
+      await sleep(150)
+    }
   }
   if (list.length < n) return null
   return list[0].map((_, i) => list.reduce((s, d) => s + d[i], 0) / list.length)

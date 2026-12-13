@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, Camera, CheckCircle2, Clock, ShieldCheck, Timer, Trash2 } from 'lucide-react'
 import { api, qs } from '../api.js'
-import { captureAverage, loadFace, runBlinkChallenge, startCamera } from '../face.js'
+import { captureAverage, loadFace, startCamera } from '../face.js'
 import { REMOTE_TYPES } from './RemoteAttendance.jsx'
 import { fmtDuration } from '../components/EmployeeAttendanceStats.jsx'
-import { Empty, Field, fmtDate, fmtTime, PageHead, Pager, Spinner, StatusBadge, useLoad, useToast } from '../ui.jsx'
+import { Empty, fmtDate, fmtTime, PageHead, Pager, Spinner, StatusBadge, useLoad, useToast } from '../ui.jsx'
 
 /** Kamera + status model. Mengembalikan ref video, f (face-api) dan status siap. */
 function useFaceCamera() {
@@ -45,9 +45,8 @@ export function FaceRegister() {
   const toast = useToast()
   const { data: me, loading, error, reload } = useLoad(() => api.get('/employee/me'))
   const cam = useFaceCamera()
-  const [hint, setHint] = useState('Setujui pernyataan privasi di sebelah kanan, lalu mulai.')
+  const [hint, setHint] = useState('Setujui pernyataan privasi di sebelah kanan, lalu ambil foto.')
   const [consent, setConsent] = useState(false)
-  const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   if (loading) return <Spinner />
   if (error) return <div className="alert bad">{error}</div>
@@ -55,14 +54,12 @@ export function FaceRegister() {
   const start = async () => {
     setBusy(true)
     try {
-      const live = await runBlinkChallenge(cam.lib.current, cam.videoRef.current, setHint)
-      if (!live.passed) throw new Error('Pemeriksaan keaslian gagal. Coba lagi dan kedipkan mata.')
       const avg = await captureAverage(cam.lib.current, cam.videoRef.current, setHint)
       if (!avg) throw new Error('Wajah tidak tertangkap dengan jelas. Coba lagi dengan pencahayaan lebih baik.')
       setHint('Menyimpan…')
-      const r = await api.post('/employee/face', { descriptor: avg, consent: true, password })
-      toast(r.message); setPassword(''); reload()
-    } catch (e) { toast(e.message, 'bad') } finally { setBusy(false); setHint('Setujui pernyataan privasi di sebelah kanan, lalu mulai.') }
+      const r = await api.post('/employee/face', { descriptor: avg, consent: true })
+      toast(r.message); reload()
+    } catch (e) { toast(e.message, 'bad') } finally { setBusy(false); setHint('Setujui pernyataan privasi di sebelah kanan, lalu ambil foto.') }
   }
   const remove = async () => {
     if (!confirm('Hapus data wajah Anda? Anda tidak dapat absen sampai mendaftar ulang.')) return
@@ -77,10 +74,9 @@ export function FaceRegister() {
         {me.face_registered && <span className="badge ok">Sudah Terdaftar</span>}
       </PageHead>
 
-      <div className="steps-guide" style={{ marginBottom: 16 }}>
+      <div className="steps-guide cols-2" style={{ marginBottom: 16 }}>
         <div className="step-pill"><span className="step-num">1</span><div><b className="small">Setujui Privasi</b><div className="muted small">Centang persetujuan biometrik</div></div></div>
-        <div className="step-pill"><span className="step-num">2</span><div><b className="small">Isi Kata Sandi</b><div className="muted small">Konfirmasi akun Anda</div></div></div>
-        <div className="step-pill"><span className="step-num">3</span><div><b className="small">Kedipkan Mata</b><div className="muted small">Hadap kamera dengan cahaya cukup</div></div></div>
+        <div className="step-pill"><span className="step-num">2</span><div><b className="small">Ambil Foto Wajah</b><div className="muted small">Hadap kamera dengan cahaya cukup</div></div></div>
       </div>
 
       <div className="grid g2" style={{ alignItems: 'start' }}>
@@ -94,17 +90,14 @@ export function FaceRegister() {
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             <span>Saya memahami dan menyetujui pemrosesan data wajah saya untuk verifikasi.</span>
           </label>
-          <Field label="Konfirmasi kata sandi" hint="Diperlukan untuk mendaftarkan atau memperbarui wajah">
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Masukkan kata sandi akun" />
-          </Field>
           <div className="row">
-            <button className="btn primary" disabled={!consent || !password || busy || !cam.ready} onClick={start}>
-              <Camera size={16} /> {me.face_registered ? 'Perbarui wajah' : 'Mulai registrasi'}
+            <button className="btn primary" disabled={!consent || busy || !cam.ready} onClick={start}>
+              <Camera size={16} /> {me.face_registered ? 'Ambil foto & perbarui' : 'Ambil foto wajah'}
             </button>
             {me.face_registered && <button className="btn danger" onClick={remove}><Trash2 size={15} /> Hapus data wajah</button>}
             {busy && <span className="spin" />}
           </div>
-          <p className="muted small">Saat diminta, kedipkan mata satu kali, lalu tetap menghadap kamera selama beberapa detik.</p>
+          <p className="muted small">Posisikan wajah di dalam lingkaran dengan pencahayaan cukup, lalu tekan tombol untuk mengambil foto wajah secara langsung.</p>
         </div>
       </div>
     </>

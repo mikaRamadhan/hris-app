@@ -10,7 +10,6 @@ use App\Models\RemoteAttendanceRequest;
 use App\Services\AttendanceService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 
 /** Area karyawan: profil, registrasi wajah, absensi. */
 class EmployeeAreaController extends Controller
@@ -49,11 +48,7 @@ class EmployeeAreaController extends Controller
         $e = $this->employee($r);
         $data = $r->validate($this->descriptorRules() + [
             'consent' => 'accepted',
-            'password' => 'required|string',
         ]);
-        if (!Hash::check($data['password'], $r->user()->password)) {
-            return response()->json(['message' => 'Kata sandi salah.'], 422);
-        }
 
         $existing = $e->faceProfile;
         $now = now();

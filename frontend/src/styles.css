@@ -992,7 +992,10 @@ tbody tr:hover { background: color-mix(in srgb, var(--primary-soft) 50%, transpa
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
 }
-@media (max-width: 640px) { .steps-guide { grid-template-columns: 1fr; } }
+.steps-guide.cols-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+@media (max-width: 640px) { .steps-guide, .steps-guide.cols-2 { grid-template-columns: 1fr; } }
 .step-pill {
   background: var(--surface);
   border: 1px solid var(--line);
