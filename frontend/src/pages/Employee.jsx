@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { AlertTriangle, Camera, LogIn, LogOut, MapPin, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import { CalendarDays, Camera, CheckCircle2, Clock, ShieldCheck, Timer, Trash2 } from 'lucide-react'
 import { api, qs } from '../api.js'
-import { captureAverage, getPosition, haversine, loadFace, runBlinkChallenge, startCamera } from '../face.js'
+import { captureAverage, loadFace, runBlinkChallenge, startCamera } from '../face.js'
 import { REMOTE_TYPES } from './RemoteAttendance.jsx'
+import { fmtDuration } from '../components/EmployeeAttendanceStats.jsx'
 import { Empty, Field, fmtDate, fmtTime, PageHead, Pager, Spinner, StatusBadge, useLoad, useToast } from '../ui.jsx'
 
 /** Kamera + status model. Mengembalikan ref video, f (face-api) dan status siap. */
@@ -41,116 +41,6 @@ function CameraView({ videoRef, hint, ready, error }) {
   )
 }
 
-export function Attend() {
-  const toast = useToast()
-  const { data: me, loading, error, reload } = useLoad(() => api.get('/employee/me'))
-  const cam = useFaceCamera()
-  const [hint, setHint] = useState('Posisikan wajah di dalam lingkaran, lalu pilih Check-in atau Check-out.')
-  const [busy, setBusy] = useState(false)
-  const [pos, setPos] = useState(null)
-  const [result, setResult] = useState(null)
-
-  const refreshPos = async () => setPos(await getPosition())
-  useEffect(() => { refreshPos() }, [])
-
-  if (loading) return <Spinner />
-  if (error) return <div className="alert bad">{error}</div>
-
-  const nearest = pos && !pos.error && me.locations.length
-    ? me.locations.map((l) => ({ l, d: haversine(pos.latitude, pos.longitude, l.latitude, l.longitude) })).sort((a, b) => a.d - b.d)[0]
-    : null
-  const inRadius = nearest && nearest.d <= nearest.l.radius_meters
-  const t = me.today
-
-  const run = async (type) => {
-    setBusy(true); setResult(null)
-    try {
-      const p = await getPosition(); setPos(p)
-      setHint('Lakukan tantangan keaslian wajah…')
-      const r = await runBlinkChallenge(cam.lib.current, cam.videoRef.current, setHint)
-      if (!r.descriptor) throw new Error('Wajah tidak terdeteksi dengan jelas. Coba lagi dengan pencahayaan lebih baik.')
-      setHint('Mengirim data absensi…')
-      const body = { descriptor: r.descriptor, liveness_passed: r.passed }
-      if (!p.error) Object.assign(body, { latitude: p.latitude, longitude: p.longitude, accuracy: p.accuracy })
-      const res = await api.post(`/employee/attendance/${type}`, body)
-      setResult({ ok: true, message: res.message })
-      toast(res.message); reload()
-    } catch (e) { setResult({ ok: false, message: e.message }); toast('Absensi gagal.', 'bad') }
-    finally { setBusy(false); setHint('Posisikan wajah di dalam lingkaran, lalu pilih Check-in atau Check-out.') }
-  }
-
-  if (!me.face_registered) return (
-    <>
-      <PageHead title="Absensi Harian" />
-      <div className="alert warn">
-        <AlertTriangle size={18} style={{ flex: 'none', marginTop: 1 }} />
-        <span>Wajah Anda belum terdaftar. <Link to="/app/wajah">Daftarkan wajah terlebih dahulu →</Link></span>
-      </div>
-    </>
-  )
-
-  return (
-    <>
-      <PageHead title="Absensi Harian" subtitle={`Waktu server: ${fmtDate(me.server_time)} ${fmtTime(me.server_time)}`}>
-        <Link className="btn sm" to="/app/riwayat">Lihat Riwayat</Link>
-      </PageHead>
-      {t?.attendance_source === 'remote' && (
-        <div className="alert ok" style={{ marginBottom: 16 }}>Hari ini absensi Anda tercatat sebagai absensi luar kantor (disetujui HRD).</div>
-      )}
-      <div className="grid g2" style={{ alignItems: 'start' }}>
-        <div className="card stack">
-          <div className="row between">
-            <h2 style={{ margin: 0 }}>Kamera Verifikasi</h2>
-            <span className={`badge ${cam.ready ? 'ok' : 'warn'}`}>{cam.ready ? 'Kamera siap' : 'Menyiapkan…'}</span>
-          </div>
-          <CameraView videoRef={cam.videoRef} hint={hint} ready={cam.ready} error={cam.error} />
-        </div>
-        <div className="stack">
-          <div className="card stack">
-            <div className="row between">
-              <h2 style={{ margin: 0 }}>Kehadiran Hari Ini</h2>
-              {t ? <StatusBadge value={t.check_out_at ? 'completed' : 'checked_in'} /> : <span className="badge">Belum absen</span>}
-            </div>
-            <div className="timeline">
-              <div><span className="muted small">Check-in</span><b>{fmtTime(t?.check_in_at)}</b></div>
-              <div><span className="muted small">Check-out</span><b>{fmtTime(t?.check_out_at)}</b></div>
-            </div>
-            <div className="row">
-              <button className="btn primary" disabled={busy || !cam.ready || !!t?.check_in_at} onClick={() => run('check-in')}>
-                <LogIn size={16} /> Check-in
-              </button>
-              <button className="btn" disabled={busy || !cam.ready || !t?.check_in_at || !!t?.check_out_at} onClick={() => run('check-out')}>
-                <LogOut size={16} /> Check-out
-              </button>
-              {busy && <span className="spin" />}
-            </div>
-            {result && <div className={`alert ${result.ok ? 'ok' : 'bad'}`}>{result.message}</div>}
-          </div>
-
-          <div className="card stack" style={{ gap: 10 }}>
-            <div className="row between">
-              <h2 style={{ margin: 0 }}><MapPin size={17} style={{ verticalAlign: -3, marginRight: 6, color: 'var(--primary)' }} />Lokasi GPS</h2>
-              <button className="btn sm" onClick={refreshPos}><RefreshCw size={14} /> Perbarui</button>
-            </div>
-            {!pos ? <span className="spin" /> : pos.error ? <div className="alert warn">{pos.error}</div> : !nearest ? <div className="alert warn">Belum ada lokasi absensi aktif. Hubungi HRD.</div> : (
-              <>
-                <div className="row between" style={{ background: 'var(--surface)', padding: '12px 14px', borderRadius: 10, border: '1px solid var(--line)' }}>
-                  <div>
-                    <b>{nearest.l.location_name}</b>
-                    <div className="muted small tabular">Jarak terukur: {Math.round(nearest.d)} m (batas {nearest.l.radius_meters} m)</div>
-                  </div>
-                  <span className={`badge ${inRadius ? 'ok' : 'bad'}`}>{inRadius ? 'Dalam radius' : 'Di luar radius'}</span>
-                </div>
-                <p className="muted small">Akurasi GPS ±{Math.round(pos.accuracy)} m. Pengecekan resmi dilakukan oleh server saat absen.</p>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-    </>
-  )
-}
-
 export function FaceRegister() {
   const toast = useToast()
   const { data: me, loading, error, reload } = useLoad(() => api.get('/employee/me'))
@@ -182,7 +72,7 @@ export function FaceRegister() {
     <>
       <PageHead
         title="Registrasi Wajah"
-        subtitle={me.face_registered ? `Terdaftar sejak ${fmtDate(me.face_registered_at)}. Anda dapat memperbarui atau menghapusnya.` : 'Daftarkan wajah Anda satu kali untuk dapat melakukan absensi harian.'}
+        subtitle={me.face_registered ? `Terdaftar sejak ${fmtDate(me.face_registered_at)}. Anda dapat memperbarui atau menghapusnya.` : 'Daftarkan wajah Anda satu kali untuk verifikasi biometrik.'}
       >
         {me.face_registered && <span className="badge ok">Sudah Terdaftar</span>}
       </PageHead>
@@ -198,11 +88,11 @@ export function FaceRegister() {
         <div className="card stack">
           <div className="alert">
             <ShieldCheck size={18} style={{ flex: 'none', marginTop: 2 }} />
-            <span>Wajah adalah data biometrik yang sensitif. Sistem hanya menyimpan template numerik terenkripsi, bukan foto. Data hanya dipakai untuk verifikasi absensi dan dapat Anda hapus kapan saja.</span>
+            <span>Wajah adalah data biometrik yang sensitif. Sistem hanya menyimpan template numerik terenkripsi, bukan foto. Data hanya dipakai untuk verifikasi dan dapat Anda hapus kapan saja.</span>
           </div>
           <label className="check">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            <span>Saya memahami dan menyetujui pemrosesan data wajah saya untuk verifikasi absensi.</span>
+            <span>Saya memahami dan menyetujui pemrosesan data wajah saya untuk verifikasi.</span>
           </label>
           <Field label="Konfirmasi kata sandi" hint="Diperlukan untuk mendaftarkan atau memperbarui wajah">
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Masukkan kata sandi akun" />
@@ -221,30 +111,135 @@ export function FaceRegister() {
   )
 }
 
+const CHECK_IN_BADGE = {
+  on_time: ['Tepat waktu', 'ok'],
+  tolerance: ['Toleransi', 'warn'],
+  late: ['Terlambat', 'bad'],
+}
+const CHECK_OUT_BADGE = {
+  normal: ['Normal', 'ok'],
+  early_leave: ['Pulang cepat', 'warn'],
+}
+
+function durationMinutes(r) {
+  if (!r.check_in_at || !r.check_out_at) return null
+  const diff = Math.floor((new Date(r.check_out_at) - new Date(r.check_in_at)) / 60000)
+  return diff > 0 ? diff : null
+}
+
 export function AttendHistory() {
-  const [page, setPage] = useState(1)
-  const { data, loading, error } = useLoad(() => api.get('/employee/attendance' + qs({ page })), [page])
+  const [filter, setFilter] = useState({ month: '', status: '', page: 1 })
+  const stats = useLoad(
+    () => api.get('/employee/attendance/stats' + qs(filter.month ? { month: filter.month } : { month: 'all' })),
+    [filter.month]
+  )
+  const { data, loading, error } = useLoad(
+    () => api.get('/employee/attendance' + qs(filter)),
+    [filter.month, filter.status, filter.page]
+  )
+
+  const sum = stats.data?.summary
+  const months = stats.data?.available_months || []
+
   return (
     <>
-      <PageHead title="Riwayat Absensi" subtitle="Catatan kehadiran harian dan status check-in/check-out Anda." />
+      <PageHead title="Riwayat & Statistik Absensi" subtitle="Rekap kehadiran harian, ketepatan waktu, dan durasi kerja Anda." />
+
+      {sum && (
+        <div className="grid g4" style={{ marginBottom: 16 }}>
+          <div className="card stat-card">
+            <div className="stat">
+              <div className="stat-top"><div className="ico"><CalendarDays size={19} /></div></div>
+              <b>{sum.total_records} hari</b>
+              <span>{sum.completed} selesai · {sum.checked_in_only} belum keluar</span>
+            </div>
+          </div>
+          <div className="card stat-card">
+            <div className="stat">
+              <div className="stat-top"><div className="ico ok"><CheckCircle2 size={19} /></div><span className="badge ok">{sum.on_time_rate}%</span></div>
+              <b>{sum.on_time} tepat waktu</b>
+              <span>{sum.tolerance} toleransi · {sum.late} terlambat</span>
+            </div>
+          </div>
+          <div className="card stat-card">
+            <div className="stat">
+              <div className="stat-top"><div className="ico"><Clock size={19} /></div><span className="badge">WIB</span></div>
+              <b className="tabular">{sum.avg_check_in || '-'}</b>
+              <span>Rata-rata masuk · Pulang {sum.avg_check_out || '-'}</span>
+            </div>
+          </div>
+          <div className="card stat-card">
+            <div className="stat">
+              <div className="stat-top"><div className="ico gold"><Timer size={19} /></div></div>
+              <b>{fmtDuration(sum.total_work_minutes)}</b>
+              <span>Rata-rata {fmtDuration(sum.avg_work_minutes)} / hari</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="card filter-bar">
+        <select
+          aria-label="Filter bulan"
+          style={{ width: 220 }}
+          value={filter.month}
+          onChange={(e) => setFilter({ ...filter, month: e.target.value, page: 1 })}
+        >
+          <option value="">Semua bulan</option>
+          {months.map((m) => (
+            <option key={m.value} value={m.value}>{m.label} ({m.count} hari)</option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter status"
+          style={{ width: 190 }}
+          value={filter.status}
+          onChange={(e) => setFilter({ ...filter, status: e.target.value, page: 1 })}
+        >
+          <option value="">Semua status</option>
+          <option value="completed">Selesai</option>
+          <option value="checked_in">Sudah check-in</option>
+          <option value="remote">Luar kantor</option>
+        </select>
+      </div>
+
       <div className="card flush"><div className="table-wrap">
-        {loading ? <Spinner /> : error ? <div className="alert bad">{error}</div> : !data.data.length ? <Empty>Belum ada riwayat absensi.</Empty> : (
+        {loading ? <Spinner /> : error ? <div className="alert bad">{error}</div> : !data.data.length ? <Empty>Belum ada riwayat absensi pada filter ini.</Empty> : (
           <table>
-            <thead><tr><th>Tanggal</th><th>Lokasi / Keterangan</th><th>Check-in</th><th>Check-out</th><th>Status</th></tr></thead>
+            <thead><tr><th>Tanggal</th><th>Lokasi / Keterangan</th><th>Check-in</th><th>Check-out</th><th>Durasi</th><th>Status</th></tr></thead>
             <tbody>
-              {data.data.map((r) => (
-                <tr key={r.id}>
-                  <td><b>{fmtDate(r.attendance_date)}</b></td>
-                  <td>{r.location?.location_name || (r.remote_request ? `${REMOTE_TYPES[r.remote_request.attendance_type] || 'Luar kantor'}${r.remote_request.destination ? ' - ' + r.remote_request.destination : ''}` : '-')}</td>
-                  <td>{fmtTime(r.check_in_at)}</td>
-                  <td>{fmtTime(r.check_out_at)}</td>
-                  <td><StatusBadge value={r.attendance_status} /></td>
-                </tr>
-              ))}
+              {data.data.map((r) => {
+                const inPill = CHECK_IN_BADGE[r.check_in_status]
+                const outPill = CHECK_OUT_BADGE[r.check_out_status]
+                const dur = durationMinutes(r)
+                return (
+                  <tr key={r.id}>
+                    <td><b>{fmtDate(r.attendance_date)}</b></td>
+                    <td>
+                      {r.location?.location_name || (r.remote_request ? `${REMOTE_TYPES[r.remote_request.attendance_type] || 'Luar kantor'}${r.remote_request.destination ? ' - ' + r.remote_request.destination : ''}` : '-')}
+                      {r.notes && <div className="muted small">{r.notes}</div>}
+                    </td>
+                    <td>
+                      <div className="row" style={{ gap: 6 }}>
+                        <span className="tabular">{fmtTime(r.check_in_at)}</span>
+                        {inPill && <span className={`badge ${inPill[1]}`}>{inPill[0]}</span>}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="row" style={{ gap: 6 }}>
+                        <span className="tabular">{fmtTime(r.check_out_at)}</span>
+                        {outPill && <span className={`badge ${outPill[1]}`}>{outPill[0]}</span>}
+                      </div>
+                    </td>
+                    <td className="tabular">{fmtDuration(dur)}</td>
+                    <td><StatusBadge value={r.attendance_status} /></td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         )}
-      </div>{data && <Pager meta={data} onPage={setPage} />}</div>
+      </div>{data && <Pager meta={data} onPage={(p) => setFilter({ ...filter, page: p })} />}</div>
     </>
   )
 }

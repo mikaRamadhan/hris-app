@@ -104,6 +104,7 @@ Route::middleware('auth.api')->group(function () {
         Route::post('face', [EmployeeAreaController::class, 'registerFace'])->middleware('throttle:10,1');
         Route::delete('face', [EmployeeAreaController::class, 'deleteFace']);
         Route::post('attendance/{type}', [EmployeeAreaController::class, 'attend'])->middleware('throttle:20,1');
+        Route::get('attendance/stats', [EmployeeAreaController::class, 'stats']);
         Route::get('attendance', [EmployeeAreaController::class, 'history']);
 
         // Absensi luar kantor (WFH / kunjungan klien) - perlu dokumen & persetujuan HRD
