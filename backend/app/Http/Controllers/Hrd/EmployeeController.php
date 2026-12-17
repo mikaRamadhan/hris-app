@@ -32,7 +32,7 @@ class EmployeeController extends Controller
 
     private function query(Request $r)
     {
-        return Employee::with(['department:id,name', 'position:id,name', 'status:id,name'])->withExists(['faceProfile as has_face_profile'])
+        return Employee::with(['department:id,name', 'position:id,name', 'status:id,name'])->withExists(['faceProfile as has_face_profile', 'faceProfile as has_face_photo' => fn ($q) => $q->whereNotNull('photo_path')])
             ->when($r->q, fn ($q, $s) => $q->where(fn ($w) => $w->where('full_name', 'like', "%$s%")
                 ->orWhere('employee_number', 'like', "%$s%")->orWhere('email', 'like', "%$s%")))
             ->when($r->department_id, fn ($q, $v) => $q->where('department_id', $v))

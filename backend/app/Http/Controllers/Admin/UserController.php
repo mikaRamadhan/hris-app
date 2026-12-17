@@ -85,6 +85,6 @@ class UserController extends Controller
 
     public function auditLogs()
     {
-        return AuditLog::with('user:id,name')->latest()->paginate(20);
+        return AuditLog::formatPage(AuditLog::with('user:id,name,role')->latest()->paginate(20));
     }
 }

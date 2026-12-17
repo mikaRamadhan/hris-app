@@ -10,6 +10,7 @@ use App\Models\RemoteAttendanceRequest;
 use App\Services\AttendanceService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 /** Area karyawan: profil, registrasi wajah, absensi. */
 class EmployeeAreaController extends Controller
@@ -31,11 +32,23 @@ class EmployeeAreaController extends Controller
             'employee' => $e->makeHidden('faceProfile'),
             'face_registered' => (bool) ($e->faceProfile && $e->faceProfile->is_active),
             'face_registered_at' => $e->faceProfile?->registered_at,
+            'face_photo' => $this->facePhotoDataUrl($e),
             'today' => $today,
             'locations' => AttendanceLocation::where('is_active', true)->get(['id', 'location_name', 'latitude', 'longitude', 'radius_meters']),
             'server_time' => now()->toIso8601String(),
             'face_threshold' => config('hris.face_threshold'),
         ];
+    }
+
+    /** Foto registrasi wajah sebagai data URL (disimpan di disk privat, hanya dikirim ke pemiliknya). */
+    private function facePhotoDataUrl($e): ?string
+    {
+        $path = $e->faceProfile?->photo_path;
+        if (! $path || ! Storage::disk('local')->exists($path)) {
+            return null;
+        }
+
+        return 'data:image/jpeg;base64,'.base64_encode(Storage::disk('local')->get($path));
     }
 
     private function descriptorRules(): array
@@ -48,11 +61,25 @@ class EmployeeAreaController extends Controller
         $e = $this->employee($r);
         $data = $r->validate($this->descriptorRules() + [
             'consent' => 'accepted',
+            'photo' => ['nullable', 'string', 'max:900000', 'regex:/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/'],
         ]);
 
         $existing = $e->faceProfile;
         $now = now();
+
+        // Simpan foto registrasi (JPEG) di disk privat (storage/app/private/face-photos).
+        $photoPath = $existing?->photo_path;
+        if (! empty($data['photo'])) {
+            $bin = base64_decode(substr($data['photo'], strlen('data:image/jpeg;base64,')), true);
+            $info = $bin ? @getimagesizefromstring($bin) : false;
+            abort_unless($info && $info[2] === IMAGETYPE_JPEG && strlen($bin) <= 600000, 422, 'Foto tidak valid.');
+            $newPath = 'face-photos/'.$e->id.'.jpg';
+            Storage::disk('local')->put($newPath, $bin);
+            $photoPath = $newPath;
+        }
+
         EmployeeFaceProfile::updateOrCreate(['employee_id' => $e->id], [
+            'photo_path' => $photoPath,
             'face_embedding' => array_map('floatval', $data['descriptor']),
             'model_version' => 'face-api-128d',
             'consented_at' => $now,
@@ -69,6 +96,9 @@ class EmployeeAreaController extends Controller
     public function deleteFace(Request $r)
     {
         $e = $this->employee($r);
+        if ($path = $e->faceProfile?->photo_path) {
+            Storage::disk('local')->delete($path);
+        }
         $e->faceProfile?->delete();
         AuditLog::record($r->user(), 'face.delete', $e);
 

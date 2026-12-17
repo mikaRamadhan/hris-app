@@ -1343,3 +1343,77 @@ th .att-grid { font: inherit; min-width: 360px; }
   gap: 2px;
 }
 .att-out-pills b { font-size: 1.15rem; font-weight: 800; }
+
+/* ---- Foto timestamp kamera (Absensi Luar Kantor) ---- */
+.remote-cam {
+  position: relative;
+  background: #071222;
+  border-radius: 12px;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  width: 100%;
+  border: 1px solid var(--line-strong);
+}
+.remote-cam video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.remote-cam-stamp {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: rgba(7, 18, 34, 0.78);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.remote-photo-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.remote-photo-card {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.remote-photo-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.remote-photo-meta {
+  padding: 6px 8px;
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.remote-photo-del {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(7, 18, 34, 0.75);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.remote-photo-del:hover { background: var(--bad); }

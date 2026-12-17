@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Application;
 use App\Models\ApplicationDocument;
+use App\Models\AuditLog;
 use App\Models\Vacancy;
 use App\Services\CvMatcher;
 use Illuminate\Http\Request;
@@ -108,6 +109,7 @@ class ApplicantController extends Controller
             return $app;
         });
         CvMatcher::evaluate($application); // skor kecocokan CV terhadap keyword lowongan
+        AuditLog::record($r->user(), 'application.apply', $application, ['vacancy' => $vacancy->title]);
 
         return response()->json($this->shape($application->load('vacancy'), true), 201);
     }

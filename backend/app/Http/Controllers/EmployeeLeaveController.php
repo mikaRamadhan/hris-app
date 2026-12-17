@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AttendanceRecord;
+use App\Models\AuditLog;
 use App\Models\LeaveQuota;
 use App\Models\LeaveRequest;
 use Carbon\Carbon;
@@ -110,6 +111,7 @@ class EmployeeLeaveController extends Controller
             'attachment_name' => $name,
             'status' => 'pending',
         ]);
+        AuditLog::record($r->user(), 'leave.submit', $req, ['type' => $req->type, 'days' => $req->days]);
 
         return response()->json(['message' => 'Pengajuan cuti terkirim dan menunggu persetujuan HRD.', 'data' => $req], 201);
     }
@@ -120,6 +122,7 @@ class EmployeeLeaveController extends Controller
         $req = LeaveRequest::where('employee_id', $e->id)->findOrFail($id);
         abort_unless($req->status === 'pending', 422, 'Hanya pengajuan yang masih menunggu yang dapat dibatalkan.');
         $req->update(['status' => 'cancelled']);
+        AuditLog::record($r->user(), 'leave.cancel', $req);
 
         return ['message' => 'Pengajuan dibatalkan.'];
     }

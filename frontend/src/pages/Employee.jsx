@@ -7,24 +7,28 @@ import { fmtDuration } from '../components/EmployeeAttendanceStats.jsx'
 import { Empty, fmtDate, fmtTime, PageHead, Pager, Spinner, StatusBadge, useLoad, useToast } from '../ui.jsx'
 
 /** Kamera + status model. Mengembalikan ref video, f (face-api) dan status siap. */
-function useFaceCamera() {
+function useFaceCamera(active = true) {
   const videoRef = useRef(null)
   const [state, setState] = useState({ ready: false, error: null })
   const lib = useRef(null)
   useEffect(() => {
+    if (!active) return undefined
     let stop = () => {}
     let dead = false
     ;(async () => {
       try {
         lib.current = await loadFace()
+        if (dead) return
+        if (!videoRef.current) throw new Error('Elemen kamera belum siap. Muat ulang halaman.')
         stop = await startCamera(videoRef.current)
+        if (dead) { stop(); return }
         if (!dead) setState({ ready: true, error: null })
       } catch (e) {
         if (!dead) setState({ ready: false, error: e.name === 'NotAllowedError' ? 'Izin kamera ditolak. Aktifkan izin kamera pada peramban.' : e.name === 'NotFoundError' ? 'Kamera tidak ditemukan.' : e.message })
       }
     })()
     return () => { dead = true; stop() }
-  }, [])
+  }, [active])
   return { videoRef, lib, ...state }
 }
 
@@ -44,26 +48,40 @@ function CameraView({ videoRef, hint, ready, error }) {
 export function FaceRegister() {
   const toast = useToast()
   const { data: me, loading, error, reload } = useLoad(() => api.get('/employee/me'))
-  const cam = useFaceCamera()
+  const cam = useFaceCamera(!!me)
   const [hint, setHint] = useState('Setujui pernyataan privasi di sebelah kanan, lalu ambil foto.')
   const [consent, setConsent] = useState(false)
   const [busy, setBusy] = useState(false)
-  if (loading) return <Spinner />
-  if (error) return <div className="alert bad">{error}</div>
+  const [photo, setPhoto] = useState(null)
+  if (loading && !me) return <Spinner />
+  if (error && !me) return <div className="alert bad">{error}</div>
 
+  const snapshot = () => {
+    const v = cam.videoRef.current
+    if (!v || !v.videoWidth) return null
+    const c = document.createElement('canvas')
+    const w = Math.min(480, v.videoWidth), h = Math.round((v.videoHeight * w) / v.videoWidth)
+    c.width = w; c.height = h
+    const ctx = c.getContext('2d')
+    ctx.translate(w, 0); ctx.scale(-1, 1) // cermin, sama seperti tampilan kamera
+    ctx.drawImage(v, 0, 0, w, h)
+    return c.toDataURL('image/jpeg', 0.85)
+  }
   const start = async () => {
     setBusy(true)
     try {
       const avg = await captureAverage(cam.lib.current, cam.videoRef.current, setHint)
       if (!avg) throw new Error('Wajah tidak tertangkap dengan jelas. Coba lagi dengan pencahayaan lebih baik.')
+      const shot = snapshot()
+      setPhoto(shot)
       setHint('Menyimpan…')
-      const r = await api.post('/employee/face', { descriptor: avg, consent: true })
+      const r = await api.post('/employee/face', { descriptor: avg, consent: true, photo: shot })
       toast(r.message); reload()
     } catch (e) { toast(e.message, 'bad') } finally { setBusy(false); setHint('Setujui pernyataan privasi di sebelah kanan, lalu ambil foto.') }
   }
   const remove = async () => {
     if (!confirm('Hapus data wajah Anda? Anda tidak dapat absen sampai mendaftar ulang.')) return
-    try { const r = await api.del('/employee/face'); toast(r.message); reload() } catch (e) { toast(e.message, 'bad') }
+    try { const r = await api.del('/employee/face'); setPhoto(null); toast(r.message); reload() } catch (e) { toast(e.message, 'bad') }
   }
   return (
     <>
@@ -80,11 +98,20 @@ export function FaceRegister() {
       </div>
 
       <div className="grid g2" style={{ alignItems: 'start' }}>
-        <div className="card"><CameraView videoRef={cam.videoRef} hint={hint} ready={cam.ready} error={cam.error} /></div>
+        <div className="card stack">
+          <CameraView videoRef={cam.videoRef} hint={hint} ready={cam.ready} error={cam.error} />
+          {(photo || me.face_photo) && (
+            <div style={{ textAlign: 'center' }}>
+              <b className="small">{photo ? 'Hasil foto wajah' : 'Foto registrasi wajah'}</b>
+              <img src={photo || me.face_photo} alt="Foto registrasi wajah" style={{ display: 'block', width: '100%', maxWidth: 520, margin: '8px auto 0', borderRadius: 14, border: '1px solid var(--border, #d9e0ea)' }} />
+              <div className="muted small" style={{ marginTop: 6 }}>Foto ini tersimpan di server dan hanya dapat dilihat oleh Anda dan HRD.</div>
+            </div>
+          )}
+        </div>
         <div className="card stack">
           <div className="alert">
             <ShieldCheck size={18} style={{ flex: 'none', marginTop: 2 }} />
-            <span>Wajah adalah data biometrik yang sensitif. Sistem hanya menyimpan template numerik terenkripsi, bukan foto. Data hanya dipakai untuk verifikasi dan dapat Anda hapus kapan saja.</span>
+            <span>Wajah adalah data biometrik yang sensitif. Sistem menyimpan template numerik terenkripsi dan satu foto registrasi di server. Data hanya dipakai untuk verifikasi dan dapat Anda hapus kapan saja.</span>
           </div>
           <label className="check">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />

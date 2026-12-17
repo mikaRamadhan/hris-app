@@ -1,15 +1,53 @@
-import { useRef, useState } from 'react'
-import { Check, Download, MapPin, Paperclip, Search, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Camera, Check, Download, MapPin, Paperclip, Search, X } from 'lucide-react'
 import { api, qs } from '../api.js'
 import { getPosition } from '../face.js'
 import { Empty, Field, fmtDate, fmtDateTime, fmtSize, Modal, PageHead, Pager, Spinner, StatusBadge, useForm, useLoad, useToast } from '../ui.jsx'
 
 export const REMOTE_TYPES = { wfh: 'WFH', kunjungan_klien: 'Kunjungan Klien', lainnya: 'Lainnya (luar kantor)' }
 const MAX_DOCS = 5
+const MAX_PHOTOS = 3
 const MAX_MB = 2
 
 // Tanggal lokal perangkat dalam format YYYY-MM-DD (input type=date)
 const localISO = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+const fmtStamp = (d) => new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta',
+  day: '2-digit', month: 'short', year: 'numeric',
+  hour: '2-digit', minute: '2-digit', second: '2-digit',
+  hour12: false,
+}).format(d).replace(/\./g, ':') + ' WIB'
+
+/** Ambil frame video dan beri watermark timestamp serta koordinat GPS di bagian bawah foto. */
+function captureWithStamp(video, stampText, gpsText) {
+  return new Promise((resolve, reject) => {
+    if (!video || !video.videoWidth) return reject(new Error('Kamera belum siap.'))
+    const w = Math.min(960, video.videoWidth)
+    const h = Math.round((video.videoHeight * w) / video.videoWidth)
+    const c = document.createElement('canvas')
+    c.width = w
+    c.height = h
+    const ctx = c.getContext('2d')
+    ctx.drawImage(video, 0, 0, w, h)
+
+    const pad = Math.max(10, Math.round(w * 0.02))
+    const fs = Math.max(13, Math.round(w * 0.023))
+    const barH = Math.round(fs * 2.9 + pad * 1.4)
+    ctx.fillStyle = 'rgba(7, 18, 34, 0.78)'
+    ctx.fillRect(0, h - barH, w, barH)
+
+    ctx.textBaseline = 'top'
+    ctx.fillStyle = '#ffffff'
+    ctx.font = `700 ${fs}px system-ui, -apple-system, sans-serif`
+    ctx.fillText(stampText, pad, h - barH + Math.round(pad * 0.65))
+
+    ctx.fillStyle = '#d7e3f4'
+    ctx.font = `500 ${Math.round(fs * 0.86)}px system-ui, -apple-system, sans-serif`
+    ctx.fillText(gpsText, pad, h - barH + Math.round(pad * 0.65 + fs * 1.38))
+
+    c.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Gagal memproses foto kamera.'))), 'image/jpeg', 0.85)
+  })
+}
 
 function Docs({ docs, base, toast }) {
   return (
@@ -37,12 +75,71 @@ export function RemoteAttend() {
   const list = useLoad(() => api.get('/employee/remote-attendance' + qs({ page })), [page])
   const f = useForm({ attendance_type: 'wfh', attendance_date: localISO(), start_time: '08:00', end_time: '17:00', destination: '', description: '' })
   const [files, setFiles] = useState([])
+  const [photos, setPhotos] = useState([])
+  const [camOpen, setCamOpen] = useState(false)
+  const [camReady, setCamReady] = useState(false)
+  const [camError, setCamError] = useState(null)
+  const [capturing, setCapturing] = useState(false)
+  const [clockOffset, setClockOffset] = useState(0)
+  const [nowTick, setNowTick] = useState(Date.now())
   const [pos, setPos] = useState(null)
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(null)
   const fileRef = useRef(null)
+  const videoRef = useRef(null)
+  const photosRef = useRef(photos)
+  photosRef.current = photos
   const v = f.values
   const minDate = localISO(new Date(Date.now() - 3 * 864e5))
+
+  useEffect(() => () => {
+    photosRef.current.forEach((p) => URL.revokeObjectURL(p.url))
+  }, [])
+
+  useEffect(() => {
+    if (!camOpen) { setCamReady(false); return undefined }
+    let dead = false
+    let stream = null
+    setCamError(null)
+    setCamReady(false)
+    api.get('/employee/server-time')
+      .then((r) => { if (!dead && r?.now) setClockOffset(Date.parse(r.now) - Date.now()) })
+      .catch(() => {})
+    const timer = setInterval(() => setNowTick(Date.now()), 1000)
+
+    ;(async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error('Peramban tidak mendukung kamera atau halaman tidak memakai HTTPS/localhost.')
+        }
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 960 }, height: { ideal: 720 } },
+          audio: false,
+        })
+        if (dead) { stream.getTracks().forEach((t) => t.stop()); return }
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream
+          await videoRef.current.play()
+          if (!dead) setCamReady(true)
+        }
+      } catch (e) {
+        if (!dead) {
+          setCamError(
+            e.name === 'NotAllowedError' ? 'Izin kamera ditolak. Aktifkan izin kamera pada peramban.'
+              : e.name === 'NotFoundError' ? 'Kamera tidak ditemukan pada perangkat ini.'
+                : e.message,
+          )
+        }
+      }
+    })()
+
+    return () => {
+      dead = true
+      clearInterval(timer)
+      if (stream) stream.getTracks().forEach((t) => t.stop())
+      if (videoRef.current) videoRef.current.srcObject = null
+    }
+  }, [camOpen])
 
   const addFiles = (e) => {
     const picked = [...e.target.files]
@@ -55,6 +152,38 @@ export function RemoteAttend() {
     }
     setFiles(next)
   }
+  const capturePhoto = async () => {
+    if (capturing || photos.length >= MAX_PHOTOS) return
+    setCapturing(true)
+    setCamError(null)
+    try {
+      const [p, srv] = await Promise.all([getPosition(), api.get('/employee/server-time').catch(() => null)])
+      if (p.error) { setCamError(p.error); toast(p.error, 'bad'); return }
+      if (srv?.now) setClockOffset(Date.parse(srv.now) - Date.now())
+      const capturedAt = srv?.now || new Date(Date.now() + clockOffset).toISOString()
+      const stampText = fmtStamp(new Date(capturedAt))
+      const gpsText = `GPS: ${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)} (±${Math.round(p.accuracy)} m)`
+      const blob = await captureWithStamp(videoRef.current, stampText, gpsText)
+      const file = new File([blob], `foto-timestamp-${photos.length + 1}.jpg`, { type: 'image/jpeg' })
+      if (file.size > MAX_MB * 1048576) { toast(`Ukuran foto melebihi ${MAX_MB} MB.`, 'bad'); return }
+      const item = { file, url: URL.createObjectURL(blob), capturedAt, label: stampText, latitude: p.latitude, longitude: p.longitude, accuracy: p.accuracy }
+      setPhotos((prev) => {
+        const next = [...prev, item]
+        if (next.length >= MAX_PHOTOS) setCamOpen(false)
+        return next
+      })
+    } catch (e) {
+      toast(e.message, 'bad')
+    } finally {
+      setCapturing(false)
+    }
+  }
+  const removePhoto = (idx) => {
+    setPhotos((prev) => {
+      if (prev[idx]) URL.revokeObjectURL(prev[idx].url)
+      return prev.filter((_, j) => j !== idx)
+    })
+  }
   const locate = async () => {
     const p = await getPosition()
     if (p.error) { toast(p.error, 'bad'); return }
@@ -62,6 +191,7 @@ export function RemoteAttend() {
   }
   const submit = async (e) => {
     e.preventDefault()
+    if (!photos.length) { toast('Ambil minimal satu foto timestamp langsung dari kamera.', 'bad'); return }
     if (!files.length) { toast('Lampirkan minimal satu dokumen pendukung.', 'bad'); return }
     setBusy(true); f.setErrors({})
     try {
@@ -69,9 +199,17 @@ export function RemoteAttend() {
       Object.entries(v).forEach(([k, val]) => val !== '' && fd.append(k, val))
       if (pos) { fd.append('latitude', pos.latitude); fd.append('longitude', pos.longitude); fd.append('accuracy', pos.accuracy) }
       files.forEach((file) => fd.append('documents[]', file))
+      photos.forEach((p) => {
+        fd.append('photos[]', p.file)
+        fd.append('photo_captured_at[]', p.capturedAt)
+        fd.append('photo_latitude[]', p.latitude)
+        fd.append('photo_longitude[]', p.longitude)
+        fd.append('photo_accuracy[]', p.accuracy != null ? String(p.accuracy) : '')
+      })
       await api.post('/employee/remote-attendance', fd)
       toast('Pengajuan terkirim. Menunggu persetujuan HRD.')
-      f.setValues({ ...v, destination: '', description: '' }); setFiles([]); setPos(null)
+      photos.forEach((p) => URL.revokeObjectURL(p.url))
+      f.setValues({ ...v, destination: '', description: '' }); setFiles([]); setPhotos([]); setCamOpen(false); setPos(null)
       setPage(1); list.reload()
     } catch (err) { f.setErrors(err.errors || {}); toast(err.message, 'bad') } finally { setBusy(false) }
   }
@@ -112,6 +250,52 @@ export function RemoteAttend() {
                 <div key={i} className="doc-row small">
                   <span className="row" style={{ gap: 6 }}><Paperclip size={14} /> {file.name} <span className="muted">({fmtSize(file.size)})</span></span>
                   <button type="button" className="btn sm ghost" aria-label="Hapus" onClick={() => setFiles(files.filter((_, j) => j !== i))}><X size={14} /></button>
+                </div>
+              ))}
+            </div>
+          )}
+          <Field label="Foto timestamp kamera (wajib)" error={err('photos') || err('photos.0') || err('photo_latitude') || err('photo_longitude') || err('photo_captured_at')} hint={`Foto diambil langsung dengan kamera beserta stempel waktu & lokasi GPS (maks. ${MAX_PHOTOS} foto).`}>
+            <div className="row">
+              {!camOpen ? (
+                <button type="button" className="btn sm" disabled={photos.length >= MAX_PHOTOS} onClick={() => setCamOpen(true)}>
+                  <Camera size={14} /> {photos.length ? 'Tambah foto kamera' : 'Buka kamera'}
+                </button>
+              ) : (
+                <button type="button" className="btn sm ghost" disabled={capturing} onClick={() => setCamOpen(false)}>
+                  Tutup kamera
+                </button>
+              )}
+              {photos.length > 0 && <span className="badge ok">{photos.length}/{MAX_PHOTOS} foto terambil</span>}
+            </div>
+          </Field>
+          {camOpen && (
+            <div className="stack" style={{ gap: 10 }}>
+              {camError && <div className="alert bad small">{camError}</div>}
+              <div className="remote-cam">
+                <video ref={videoRef} playsInline muted />
+                <div className="remote-cam-stamp">
+                  <span>{camReady ? fmtStamp(new Date(nowTick + clockOffset)) : 'Menyiapkan kamera…'}</span>
+                  <span style={{ opacity: 0.85 }}>Kamera langsung</span>
+                </div>
+              </div>
+              <div className="row">
+                <button type="button" className="btn primary sm" disabled={!camReady || capturing || photos.length >= MAX_PHOTOS} onClick={capturePhoto}>
+                  <Camera size={14} /> {capturing ? 'Mengambil foto & lokasi…' : 'Ambil foto'}
+                </button>
+                {capturing && <span className="spin" />}
+              </div>
+            </div>
+          )}
+          {photos.length > 0 && (
+            <div className="remote-photo-list">
+              {photos.map((p, i) => (
+                <div key={p.url} className="remote-photo-card">
+                  <img src={p.url} alt={`Foto timestamp ${i + 1}`} />
+                  <button type="button" className="remote-photo-del" aria-label="Hapus foto" onClick={() => removePhoto(i)}><X size={13} /></button>
+                  <div className="remote-photo-meta">
+                    <div><b>{p.label}</b></div>
+                    <div>{p.latitude.toFixed(5)}, {p.longitude.toFixed(5)}</div>
+                  </div>
                 </div>
               ))}
             </div>
@@ -171,6 +355,31 @@ function Detail({ r, docBase, toast }) {
         {r.review_notes && <><dt>Catatan HRD</dt><dd className="prewrap">{r.review_notes}</dd></>}
       </dl>
       <div><b>Dokumen pendukung</b><Docs docs={r.documents} base={docBase} toast={toast} /></div>
+      {r.photos?.length > 0 && (
+        <div>
+          <b>Foto timestamp kamera</b>
+          <div style={{ marginTop: 8 }}>
+            {r.photos.map((p) => (
+              <div key={p.id} className="doc-row">
+                <div className="stack" style={{ gap: 2 }}>
+                  <span className="row" style={{ gap: 8 }}>
+                    <Camera size={14} style={{ color: 'var(--primary)' }} />
+                    <span>{p.original_name}</span>
+                    <span className="muted small">({fmtSize(p.size)})</span>
+                  </span>
+                  <span className="muted small">
+                    {fmtDateTime(p.captured_at)}
+                    {p.latitude != null && ` · ${Number(p.latitude).toFixed(5)}, ${Number(p.longitude).toFixed(5)}`}
+                  </span>
+                </div>
+                <button className="btn sm" onClick={() => api.download(`${docBase}/${p.id}`, p.original_name).catch((e) => toast(e.message, 'bad'))}>
+                  <Download size={14} /> Unduh
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

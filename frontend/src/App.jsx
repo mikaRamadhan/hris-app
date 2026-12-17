@@ -16,7 +16,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  MapPin,
   ScanFace,
   ScrollText,
   Settings2,
@@ -65,7 +64,6 @@ const NAV = {
     ["/app/hrd/lamaran", "Lamaran Masuk", ClipboardList],
     ["/app/hrd/karyawan", "Karyawan", Users],
     ["/app/hrd/master", "Data Master", Building2],
-    ["/app/hrd/lokasi", "Lokasi Absensi", MapPin],
     ["/app/hrd/luar-kantor", "Absensi Luar Kantor", FileCheck],
   ],
   admin: [

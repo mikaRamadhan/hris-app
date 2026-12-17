@@ -47,6 +47,7 @@ Route::middleware('auth.api')->group(function () {
         Route::post('applications/{id}/convert', [Hrd\ApplicationController::class, 'convert']);
 
         Route::get('employees/export', [Hrd\EmployeeController::class, 'export']);
+        Route::get('employees/{id}/face-photo', [Hrd\EmployeeController::class, 'facePhoto'])->whereNumber('id');
         Route::apiResource('employees', Hrd\EmployeeController::class);
 
         Route::get('units', [Hrd\MasterController::class, 'units']);

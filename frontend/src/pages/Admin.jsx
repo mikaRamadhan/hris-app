@@ -107,19 +107,22 @@ export function AdminAudit() {
   const { data, loading, error } = useLoad(() => api.get('/admin/audit-logs' + qs({ page })), [page])
   return (
     <>
-      <PageHead title="Log Aktivitas" subtitle="Catatan perubahan penting: hasil seleksi, role, lokasi, data wajah, dan ekspor." />
+      <PageHead title="Log Aktivitas" subtitle="Riwayat aktivitas pengguna dan persetujuan di sistem CARION." />
       <div className="card flush"><div className="table-wrap">
         {loading ? <Spinner /> : error ? <div className="alert bad">{error}</div> : !data.data.length ? <Empty>Belum ada aktivitas tercatat.</Empty> : (
           <table>
-            <thead><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Objek</th><th>IP</th></tr></thead>
+            <thead><tr><th>Waktu</th><th>Pengguna</th><th>Aktivitas</th><th>Keterangan</th><th>IP</th></tr></thead>
             <tbody>
               {data.data.map((l) => (
                 <tr key={l.id}>
                   <td className="small">{fmtDateTime(l.created_at)}</td>
-                  <td><b>{l.user?.name || '-'}</b></td>
-                  <td><span className="badge prim">{l.action}</span></td>
-                  <td className="small">{l.subject_type ? `${l.subject_type} #${l.subject_id}` : '-'}</td>
-                  <td className="small">{l.ip}</td>
+                  <td>
+                    <b>{l.user?.name || 'Sistem'}</b>
+                    {l.user?.role_label && <div className="muted small">{l.user.role_label}</div>}
+                  </td>
+                  <td><span className={`badge ${l.tone ?? 'prim'}`}>{l.action_label || l.action}</span></td>
+                  <td className="small">{l.summary || '-'}</td>
+                  <td className="small muted">{l.ip || '-'}</td>
                 </tr>
               ))}
             </tbody>

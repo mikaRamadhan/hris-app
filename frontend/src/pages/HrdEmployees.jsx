@@ -1,9 +1,33 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Download, Plus, Search } from 'lucide-react'
-import { api, qs } from '../api.js'
+import { api, getToken, qs } from '../api.js'
 import { ActiveBadge, Empty, Field, fmtDate, Modal, PageHead, Pager, Spinner, useForm, useLoad, useToast } from '../ui.jsx'
 
 const blank = { employee_number: '', full_name: '', email: '', phone: '', address: '', birth_date: '', gender: '', department_id: '', position_id: '', employee_status_id: '', join_date: new Date().toISOString().slice(0, 10), end_date: '', is_active: true }
+
+/** Ambil foto registrasi wajah (dilindungi token) sebagai object URL. */
+function useFacePhoto(id, enabled) {
+  const [url, setUrl] = useState(null)
+  useEffect(() => {
+    if (!enabled) { setUrl(null); return undefined }
+    let dead = false
+    let obj = null
+    fetch(`/api/hrd/employees/${id}/face-photo`, { headers: { Authorization: `Bearer ${getToken()}` } })
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((b) => { if (b && !dead) { obj = URL.createObjectURL(b); setUrl(obj) } })
+      .catch(() => {})
+    return () => { dead = true; if (obj) URL.revokeObjectURL(obj) }
+  }, [id, enabled])
+  return url
+}
+
+function FaceAvatar({ x, onOpen }) {
+  const url = useFacePhoto(x.id, !!x.has_face_photo)
+  const initials = (x.full_name || '?').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+  const box = { width: 44, height: 44, borderRadius: '50%', flex: 'none', overflow: 'hidden', display: 'grid', placeItems: 'center', background: '#e6edf7', color: '#1d4f91', fontWeight: 700, fontSize: 14, border: '1px solid #d9e0ea' }
+  if (url) return <img src={url} alt={`Foto wajah ${x.full_name}`} title="Lihat foto wajah" onClick={() => onOpen(url)} style={{ ...box, objectFit: 'cover', cursor: 'zoom-in' }} />
+  return <div style={box} title={x.has_face_profile ? 'Wajah terdaftar, foto belum tersedia' : 'Belum registrasi wajah'}>{initials}</div>
+}
 
 function EmployeeForm({ item, units, statuses, onClose, onDone }) {
   const toast = useToast()
@@ -49,6 +73,7 @@ export default function HrdEmployees() {
   const units = useLoad(() => api.get('/hrd/units'))
   const sts = useLoad(() => api.get('/hrd/employee-statuses'))
   const [edit, setEdit] = useState(null)
+  const [preview, setPreview] = useState(null)
   const set = (k) => (e) => setFilter({ ...filter, [k]: e.target.value, page: 1 })
   const deactivate = async (x) => {
     if (!confirm(`Nonaktifkan ${x.full_name}?`)) return
@@ -82,7 +107,12 @@ export default function HrdEmployees() {
               <tbody>
                 {data.data.map((x) => (
                   <tr key={x.id}>
-                    <td><b>{x.full_name}</b><div className="muted small">{x.employee_number} · {x.email}</div></td>
+                    <td>
+                      <div className="row" style={{ gap: 12, flexWrap: 'nowrap' }}>
+                        <FaceAvatar x={x} onOpen={(u) => setPreview({ url: u, name: x.full_name })} />
+                        <div><b>{x.full_name}</b><div className="muted small">{x.employee_number} · {x.email}</div></div>
+                      </div>
+                    </td>
                     <td>{x.department?.name || '-'}<div className="muted small">{x.position?.name || '-'}</div></td>
                     <td><div className="row" style={{ gap: 6 }}><ActiveBadge on={x.is_active} /> <span className="badge">{x.status?.name || '-'}</span></div></td>
                     <td className="small">{fmtDate(x.join_date)}</td>
@@ -100,6 +130,11 @@ export default function HrdEmployees() {
         </div>
         {data && <Pager meta={data} onPage={(p) => setFilter({ ...filter, page: p })} />}
       </div>
+      {preview && (
+        <Modal title={`Foto wajah — ${preview.name}`} onClose={() => setPreview(null)}>
+          <img src={preview.url} alt={`Foto wajah ${preview.name}`} style={{ display: 'block', width: '100%', maxWidth: 480, margin: '0 auto', borderRadius: 14 }} />
+        </Modal>
+      )}
       {edit && <EmployeeForm item={edit.id ? edit : null} units={units.data || []} statuses={sts.data || []} onClose={() => setEdit(null)} onDone={() => { setEdit(null); reload() }} />}
     </>
   )
